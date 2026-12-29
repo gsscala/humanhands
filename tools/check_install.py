@@ -16,6 +16,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 SERVER = ["--from", "humanhands[mcp]", "humanhands-mcp"]
+CATALOG = Path(__file__).parent.parent / "site" / "ai-catalog.json"
 MAC_CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 PAGE = """<title>new</title><input id="name">
 <button onclick="document.title = 'Hello ' + document.querySelector('input').value">
@@ -117,6 +118,19 @@ def start_chrome(home, env, port):
     sys.exit("Chrome did not start.")
 
 
+def from_registry(url):
+    """The command that apps make from our entry in the MCP registry."""
+    package = json.loads(CATALOG.read_text())["entries"][0]["data"]["packages"][0]
+    command = [package["runtimeHint"]]
+    for argument in package["runtimeArguments"]:
+        command += [argument["name"], argument["value"]]
+    command.append(f"{package['identifier']}@latest")
+    for argument in package["packageArguments"]:
+        assert argument["name"] == "--cdp-url"
+        command += [argument["name"], url]
+    return command
+
+
 def check_server(home, env):
     uvx = ["uvx", *SERVER]
     for start in ("first", "next"):
@@ -130,19 +144,24 @@ def check_server(home, env):
     port = free_port()
     chrome = start_chrome(home, env, port)
     try:
-        client = Client([*uvx, "--cdp-url", f"http://127.0.0.1:{port}"], env)
-        for tool, arguments in (
-            ("fill", {"target": "#name", "text": "Ada"}),
-            ("click", {"target": "button"}),
+        url = f"http://127.0.0.1:{port}"
+        for name, command in (
+            ("Ada", [*uvx, "--cdp-url", url]),
+            ("Grace", from_registry(url)),
         ):
-            failed, text = client.use(tool, **arguments)
-            assert not failed, text
-        client.close()
-        assert "Hello Ada" in titles(port), titles(port)
+            client = Client(command, env)
+            for tool, arguments in (
+                ("fill", {"target": "#name", "text": name}),
+                ("click", {"target": "button"}),
+            ):
+                failed, text = client.use(tool, **arguments)
+                assert not failed, text
+            client.close()
+            assert f"Hello {name}" in titles(port), titles(port)
     finally:
         chrome.terminate()
         chrome.wait()
-    print("fills and clicks in Chrome without playwright install")
+    print("fills and clicks in Chrome, also as started from the MCP registry")
 
 
 def main():
