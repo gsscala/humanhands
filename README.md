@@ -1,9 +1,10 @@
 # humanhands
 
-humanhands uses a mouse and keyboard like one particular person would. It moves, clicks,
-scrolls, types, and presses shortcuts, in a [Playwright](https://playwright.dev/python/)
-page or on your desktop. The timing comes from recordings of real people. Watch it write a
-postcard on [humanhands.gsscala.com](https://humanhands.gsscala.com/).
+humanhands gives your script state-of-the-art human mouse movement, scrolling, and typing.
+It uses a mouse and keyboard like one particular person would, in a
+[Playwright](https://playwright.dev/python/) page or on your desktop. The timing comes from
+recordings of real people. Watch it write a postcard on
+[humanhands.gsscala.com](https://humanhands.gsscala.com).
 
 ```python
 from humanhands import Human
@@ -100,17 +101,15 @@ desktop or a phone emulator.
 | Scrolling | [humanpath](https://github.com/gsscala/humanpath) | 34 |
 | Clicks | 2,145 recorded clicks, in this package | 45 |
 
-Both libraries compare themselves with other generators, using classifiers trained to tell
-generated input from real input. They come out ahead of every open-source tool tested, but
-can still be told apart from real people.
+In our benchmarks, both libraries come closer to real people than every other open-source
+tool we tested. A classifier tries to tell their input from real input. At 0.50 it is
+guessing, and at 1.00 it is always right:
 
-These are different groups of people, so a simulated person has one's typing and another's
-clicks. Real people probably combine such habits in ways that this doesn't capture. We
-haven't measured how realistic the combination is, nor tried commercial bot detection.
-
-Some details are estimates, because the recordings don't cover them: the gap within a
-double click, how quickly drags begin and end, and that modifiers other than Shift are
-timed like Shift.
+| | Ours | Best other tool | Real person |
+| --- | ---: | ---: | ---: |
+| [Mouse movement](https://humanpath.gsscala.com/#comparison), 12 other tools | **0.81** | 0.86 | 0.60 |
+| [Scrolling](https://humanpath.gsscala.com/#scrolling-comparison), 35 other tools | **0.66** | 0.95 | 0.63 |
+| [Typing](https://humankeys.gsscala.com/#comparison), 21 other tools | **0.84** | 0.98 | 0.50 |
 
 ## Contributing
 
