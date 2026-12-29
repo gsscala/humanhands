@@ -20,7 +20,11 @@ acts. Reading the page and opening addresses is up to Playwright or another brow
 
 - Look at the page with your other browser tool, then act. A snapshot's `button "Save"` is
   the target `role=button[name="Save"]`.
+- A date field is one target, such as `input[type=date]`. Fill it with `1991-03-09`,
+  however the page shows dates.
 - If a reply says that several elements match, append ` >> nth=0`, ` >> nth=1`, and so on.
+- If a reply says that something is covered, look at the page and close what is in the way,
+  such as a cookie banner.
 - If a reply says that a dialog opened, answer it with the other tool, then call `wait`.
 - If an action is still going on, call `wait`. Don't repeat it.
 - Open addresses with the other tool. Don't click or type with it, because the pointer would
@@ -37,7 +41,7 @@ First look at the real page, with a browser tool or a short Playwright script th
 ```python
 # /// script
 # requires-python = ">=3.10"
-# dependencies = ["humanhands>=0.3", "playwright"]
+# dependencies = ["humanhands>=0.4", "playwright"]
 # ///
 import random
 
@@ -68,7 +72,7 @@ Run it with `uv run demo.py`. Without Chrome installed, leave out `channel` and 
 | `me.click(target, button="left", count=1)` | `count=2` double-clicks. Without a target, clicks where the pointer is |
 | `me.move(target)` | For menus that open on hover |
 | `me.drag(source, target)` | |
-| `me.fill(target, text, typos=0, wpm=None)` | Clicks the field and replaces its text |
+| `me.fill(target, text, typos=0, wpm=None)` | Clicks the field and replaces its text. Dates are written like `1991-03-09` |
 | `me.type(text, typos=0, wpm=None)` | Types where the focus is |
 | `me.press("ControlOrMeta+a")` | A key or shortcut |
 | `me.select(target, option)` | Any dropdown, by the option's label. Don't open it first |

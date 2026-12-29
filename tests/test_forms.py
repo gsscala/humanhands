@@ -7,7 +7,7 @@ import pytest
 from test_browser import launch, person
 
 from humanhands import AsyncHuman, Human
-from humanhands.forms import route
+from humanhands.forms import _keys, route
 
 COUNTRIES = [
     *("Aachen", "Belgium", "Brazil", "Namibia", "Nauru", "New Caledonia"),
@@ -237,3 +237,58 @@ def test_finds_a_short_way_to_an_option(current, target, keys):
 def test_disabled_options_are_passed_over():
     assert route(["a", "b", "c", "d"], [False, True, False, True], 0, 3) == ("d", 0)
     assert route(["x1", "x2", "x3"], [False, False, True], 0, 2) == ("", 1)
+
+
+DATES = """
+<body style="margin: 40px"><input id="date" type="date" value="2020-12-31">
+<input id="wide" type="date" style="width: 500px"> <input id="time" type="time">
+<input id="month" type="month"> <input id="both" type="datetime-local">
+<script>
+  window.typed = 0;
+  addEventListener("keydown", (e) => { typed += /[0-9]/.test(e.key); });
+</script>"""
+
+
+@pytest.mark.parametrize("locale", ["en-US", "de-DE"])
+def test_fill_takes_dates_and_times(page, locale):
+    page = page.context.browser.new_page(locale=locale)
+    page.set_content(DATES)
+    me = human(page)
+    for name, text in (
+        ("#date", "1991-03-09"),
+        ("#wide", "2024-11-25"),
+        ("#time", "18:05"),
+        ("#month", "2024-02"),
+        ("#both", "2024-02-03T07:30"),
+        ("#date", ""),
+    ):
+        me.fill(page.locator(name), text)
+        assert page.locator(name).input_value() == text
+    assert page.evaluate("typed") == 8 + 8 + 4
+
+
+def test_dates_are_typed_in_the_order_of_the_language():
+    date = {"type": "date", "order": ["day", "literal", "month", "literal", "year"]}
+    assert _keys("1991-03-09", date) == "09031991"
+    time = {"type": "time", "order": ["hour", "literal", "minute", "dayPeriod"]}
+    for text, keys in (("18:05", "0605p"), ("00:30", "1230a"), ("12:00", "1200p")):
+        assert _keys(text, time) == keys
+
+
+def test_fill_notices_that_keys_are_lost(page):
+    page.set_content("<input id=field>")
+    me = human(page)
+    lost = []
+    down = page.keyboard.down
+
+    def lose(key):
+        lost.append(key)
+        if len(lost) > 3:
+            down(key)
+
+    page.keyboard.down = lose
+    me.fill(page.locator("#field"), "abc")
+    assert page.locator("#field").input_value() == "abc"
+    page.keyboard.down = lost.append
+    with pytest.raises(ValueError, match="got nothing"):
+        me.fill(page.locator("#field"), "abc")

@@ -102,8 +102,11 @@ class Human(_Base):
         wpm: float | None = None,
         typos: float = 0.0,
     ) -> None:
-        """Click a field and type a text in place of what it contains."""
-        finish(self._hands.fill(target, text, size, wpm, typos))
+        """Click a field and type a text in place of what it contains.
+
+        Dates and times are written like 1991-03-09 and 18:30.
+        """
+        finish(forms.fill(self._hands, target, text, size, wpm, typos))
 
     def select(self, target: Any, option: str) -> None:
         """Choose an option of a dropdown by its label. Needs a Playwright page."""
@@ -165,8 +168,11 @@ class AsyncHuman(_Base):
         wpm: float | None = None,
         typos: float = 0.0,
     ) -> None:
-        """Click a field and type a text in place of what it contains."""
-        await self._hands.fill(target, text, size, wpm, typos)
+        """Click a field and type a text in place of what it contains.
+
+        Dates and times are written like 1991-03-09 and 18:30.
+        """
+        await forms.fill(self._hands, target, text, size, wpm, typos)
 
     async def select(self, target: Any, option: str) -> None:
         """Choose an option of a dropdown by its label. Needs a Playwright page."""

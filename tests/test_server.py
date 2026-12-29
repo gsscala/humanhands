@@ -122,6 +122,7 @@ def test_explains_what_it_cannot_do(tmp_path, monkeypatch):
     async def test(agent):
         save = 'role=button[name="Save"]'
         for tool, arguments, message in (
+            ("press", {"keys": "hyper+x"}, "Unknown key"),
             ("click", {"target": save}, "2 elements match"),
             ("click", {"target": "#nothing"}, "Nothing on http"),
             ("click", {"target": "##"}, "parsing"),
@@ -129,7 +130,6 @@ def test_explains_what_it_cannot_do(tmp_path, monkeypatch):
             ("click", {"target": "#file"}, "not visible"),
             ("click", {"target": "#far", "tab": "elsewhere"}, "No tab"),
             ("select", {"target": "#size", "option": "Huge"}, "no option"),
-            ("press", {"keys": "hyper+x"}, "Unknown key"),
             ("upload", {"target": "text=Attach", "files": ["/no"]}, "no file"),
         ):
             reply = await agent(tool, **arguments)
@@ -284,3 +284,58 @@ def test_notices_a_page_change_just_before_an_action(tmp_path, monkeypatch):
 def test_a_seed_gives_the_same_person():
     first, second = (Browser(None, "", seed=4)._person for _ in range(2))
     assert first == second != Browser(None, "", seed=5)._person
+
+
+def test_does_not_type_into_the_wrong_place_after_a_failure(tmp_path, monkeypatch):
+    monkeypatch.setattr(server, "_FIND_WITHIN", 0.3)
+
+    async def test(agent):
+        name = agent.page.locator("#name")
+        await agent("click", target="#name")
+        assert "input[type=date]" in await agent("click", target="role=spinbutton")
+        assert "Nothing was typed" in await agent("type", text="1")
+        assert await name.input_value() == "old"
+        assert await agent("type", text="2") == "Typed."  # It insists.
+        await agent("click", target="#missing")
+        await agent("click", target="#name")
+        assert await agent("press", keys="End") == "Pressed."
+
+    with_agent(tmp_path, test)
+
+
+def test_tells_tabs_apart_by_the_end_of_their_address(tmp_path):
+    async def test(agent):
+        other = await agent.page.context.new_page()
+        await other.goto(agent.url + "next")
+        port = agent.url.split(":")[-1]
+        assert await agent("click", target="#name", tab=port) == "Clicked."
+        assert "Which tab?" in await agent("click", target="#name", tab=port[:-1])
+        assert await agent("click", target="#name", tab="Form") == "Clicked."
+
+    with_agent(tmp_path, test)
+
+
+def test_uses_the_visible_one_of_several(tmp_path):
+    async def test(agent):
+        await agent.page.evaluate("""() => {
+            const twin = document.getElementById("ask").cloneNode(true);
+            twin.id = "";
+            twin.style.display = "none";
+            document.body.prepend(twin);
+        }""")
+        await agent.page.evaluate("ask.onclick = () => { title = 'hit' }")
+        assert await agent("click", target="text=Ask") == "Clicked."
+
+    with_agent(tmp_path, test)
+
+
+def test_acts_in_the_tab_in_front(tmp_path):
+    async def test(agent):
+        for _ in range(3):
+            other = await agent.page.context.new_page()  # Which is in front now.
+            await agent("scroll", notches=1, tab="Form")
+            assert await agent.page.evaluate("scrollY") > 0
+            await agent.page.evaluate("scrollTo(0, 0)")
+            await other.close()
+
+    with_agent(tmp_path, test)

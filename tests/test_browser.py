@@ -83,3 +83,61 @@ def test_async_api():
             await browser.close()
 
     asyncio.run(main())
+
+
+LISTS = """
+<body style="height: 4000px; margin: 0">
+<div id="outer" style="margin: 1500px 0 0 60px; width: 420px; height: 300px;
+  overflow: auto; border: 9px solid">
+  <div style="height: 900px"></div>
+  <div id="inner" style="width: 300px; height: 110px; overflow: auto">
+    <div style="width: 900px; height: 700px; position: relative">
+      <button id="deep" style="position: absolute; left: 700px; top: 500px">Deep</button>
+      <button id="near" style="position: absolute; left: 10px; top: 20px">Near</button>
+      <button id="fixed" style="position: fixed; left: 600px; top: 20px">Fixed</button>
+    </div>
+  </div>
+  <div style="height: 900px"></div>
+</div>
+<iframe width="300" height="150" srcdoc="<div style='height: 900px'></div>
+  <button id='framed' onclick='parent.hits.push(this.id)'>Framed</button>"></iframe>
+<script>
+  window.hits = [];
+  for (const b of document.querySelectorAll("button"))
+    b.onclick = () => hits.push(b.id);
+</script>"""
+
+
+def test_scrolls_what_is_inside_of_the_page(page):
+    page.set_content(LISTS)
+    me = Human(page, person(), rng=random.Random(1), speed=20)
+    wanted = []
+    for name in ["deep", "framed", "near", "fixed"] * 4:
+        frame = page.frames[1] if name == "framed" else page
+        me.click(frame.locator(f"#{name}"))
+        wanted.append(name)
+        assert page.evaluate("hits") == wanted
+
+
+def test_drags_out_of_a_list(page):
+    page.set_content(LISTS)
+    page.evaluate("""() => {
+        window.ends = [];
+        for (const type of ["mousedown", "mouseup"])
+          addEventListener(type, (e) => ends.push(e.target.id));
+    }""")
+    me = Human(page, person(), rng=random.Random(1), speed=20)
+    me.drag(page.locator("#near"), page.locator("#fixed"))
+    assert page.evaluate("ends") == ["near", "fixed"]
+
+
+def test_uses_what_is_in_a_tall_panel(page):
+    page.set_content("""<body style="margin: 0"><div style="height: 5000px; width: 400px;
+        overflow: auto"><div style="height: 4000px"></div><button>Low</button>
+        <div style="height: 6000px"></div><button>End</button></div>""")
+    me = Human(page, person(), rng=random.Random(1), speed=20)
+    for name in ("Low", "End", "Low"):
+        button = page.get_by_role("button", name=name)
+        button.evaluate("e => { e.onclick = () => { document.title = e.textContent } }")
+        me.click(button)
+        assert page.title() == name

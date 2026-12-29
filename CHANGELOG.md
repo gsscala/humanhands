@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.4.0
+
+- `click`, `move`, and `drag` scroll lists, panels, and iframes inside the page to what is
+  out of sight in them, and wide pages sideways. They used to click whatever was in its
+  place.
+- They aim only where the target can be hit. That helps with sticky headers, cookie banners,
+  links that wrap, rotated elements, icons, and hidden checkboxes with a label.
+- They look again before pressing the button, and follow what has moved meanwhile.
+- They wait up to two seconds for what is hidden, covered, or disabled, and then raise
+  `ValueError`, which says what is in the way.
+- `fill` takes dates and times, written like `1991-03-09` and `18:30`, as well as colors and
+  sliders. It finds the field in a label or wrapper, and raises `ValueError` if there is
+  nothing to type in.
+- `fill` makes new lines with Shift and Enter, so that chats don't send half a message.
+- `select` types to search where that is needed, scrolls long lists that load as you go, and
+  works with Ant Design.
+- The MCP server brings the tab it uses to the front. Behind another tab, input could be
+  lost. `fill` also checks that the page got the keys.
+- If several elements match but only one is visible, the MCP server uses that one.
+- Results for a given seed can differ from 0.3.1.
+- After a click or another action with a target fails, the MCP server doesn't type the next
+  text right away, because it could end up in the wrong field.
+- The MCP server's `tab` can be a title, or the end of an address if another tab's address
+  starts the same.
+
 ## 0.3.1
 
 - The README starts with AI agents and how to connect them. The code is that of 0.3.0.

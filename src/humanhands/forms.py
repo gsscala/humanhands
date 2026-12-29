@@ -1,24 +1,38 @@
-"""Dropdowns and file choosers, whose windows a page cannot see into."""
+"""Fields that take more than typing: dates, dropdowns, and file choosers."""
 
 from __future__ import annotations
 
 import os
+import re
+from collections.abc import Callable
 from contextlib import suppress
+from dataclasses import dataclass
 from typing import Any
 
+from .actions import NOTCH, Size
 from .devices import PlaywrightDevice
-from .hands import Hands, visible_part, without_edge
+from .hands import Hands
 
 # Seconds.
 _OPENS_WITHIN = 5.0  # A list or a file chooser, after the click.
 _NAMED_LIST_FIRST = 1.0  # How long to wait for the list a dropdown says is its own.
 _CHOSEN_WITHIN = 1.0  # An option, after pressing Enter.
 _POLL = 0.05
+_LIST_SETTLES = 0.2
 _LOOK = (0.3, 0.8)  # Finding the option in a list.
 _CONFIRM = (0.15, 0.4)
 _FIND_FILE = (1.0, 2.5)
 
-_ATTEMPTS = 12  # To scroll a list to an option.
+_PARTS = 3  # The most that a date or time has.
+_WRITTEN = {  # How browsers want the values of these fields.
+    "date": (r"\d{4}-\d\d-\d\d", "1991-03-09"),
+    "time": (r"\d\d:\d\d", "18:30"),
+    "month": (r"\d{4}-\d\d", "1991-03"),
+    "week": (r"\d{4}-W\d\d", "1991-W10"),
+    "color": (r"#[0-9a-fA-F]{6}", "#ff8800"),
+    "range": (r"-?\d+(\.\d+)?", "80"),
+    "datetime-local": (r"\d{4}-\d\d-\d\dT\d\d:\d\d", "1991-03-09T18:30"),
+}
 
 _READ_SELECT = """e => {
   if (e.tagName !== "SELECT") return null;
@@ -50,15 +64,96 @@ _LIST_ID = """e => {
   const box = e.closest(query) ?? e.querySelector(query);
   return box && (box.getAttribute(names[0]) || box.getAttribute(names[1]));
 }"""
-_SCROLLER = """e => {
+_TAKES_TEXT = "e => e.tagName === 'INPUT' && !e.readOnly"
+_LIST_AROUND = """e => {
   for (let p = e.parentElement; p && p !== document.body; p = p.parentElement)
     if (p.scrollHeight > p.clientHeight + 1 &&
         /auto|scroll/.test(getComputedStyle(p).overflowY)) return p;
   return null;
 }"""
+_SHOWN = """e => ({height: e.clientHeight, top: Math.round(e.scrollTop),
+  text: e.innerText})"""
+_IS_TINY = "e => Math.min(e.clientWidth, e.clientHeight) < 2 && e.childElementCount > 0"
+
+# The kind of a field that is filled in part by part, and the order of its parts.
+_READ_PARTS = """e => {
+  if (e.tagName !== "INPUT") return null;
+  const {type} = e;
+  if (!["date", "time", "month", "week", "datetime-local", "color", "range"]
+      .includes(type)) return null;
+  const how = type === "date"
+    ? {year: "numeric", month: "2-digit", day: "2-digit"}
+    : {hour: "2-digit", minute: "2-digit"};
+  const parts = new Intl.DateTimeFormat(navigator.language, how).formatToParts();
+  return {type, order: parts.map(part => part.type),
+    min: Number(e.min || 0), max: Number(e.max || 100)};
+}"""
 
 
-_BORDERS = "e => [e.clientTop, e.offsetHeight - e.clientHeight - e.clientTop]"
+async def fill(
+    hands: Hands,
+    target: Any,
+    text: str,
+    size: Size | None,
+    wpm: float | None,
+    typos: float,
+) -> None:
+    """Click a field and type a text in place of what it contains."""
+    call = hands.performer.call
+    if hasattr(target, "evaluate") and size is None:
+        field = await call(target.evaluate, _READ_PARTS)
+        if field and (text or field["type"] not in ("color", "range")):
+            pattern, example = _WRITTEN[field["type"]]
+            if text and not re.fullmatch(pattern, text):
+                raise ValueError(f"{text!r} has to be written like {example}.")
+            await _fill_parts(hands, target, text, field, wpm)
+            return
+    await hands.fill(target, text, size, wpm, typos)
+
+
+async def _fill_parts(
+    hands: Hands, target: Any, text: str, field: dict[str, Any], wpm: float | None
+) -> None:
+    """Fill in a date or time, whose parts are in the order that the user is used to."""
+    call = hands.performer.call
+    look = (await hands.bring_into_view(target, enabled=True))[0]
+    (x, y), (width, height) = look.place
+    if field["type"] == "color":
+        await hands.move(target)  # A click would open a window of the system.
+        await call(target.fill, text)
+        return
+    if field["type"] == "range":
+        share = (float(text) - field["min"]) / ((field["max"] - field["min"]) or 1)
+        thumb = min(height, width / 2)
+        x += (min(max(share, 0), 1) - 0.5) * (width - thumb)
+        await hands.click((x, y), (4, height / 2))
+        await call(target.fill, text)  # Pixels are not that exact.
+        return
+    # The first part is on the left. On the right is what opens a calendar.
+    await hands.click((x - width / 4, y), (width / 2, height))
+    keys = _keys(text, field)
+    if keys:
+        for _ in range(_PARTS - 1):
+            await hands.press("ArrowLeft")
+        await hands.type(keys, wpm, 0)
+    if await call(target.input_value) != text:
+        await call(target.fill, text)
+
+
+def _keys(text: str, field: dict[str, Any]) -> str:
+    """What to type for a date such as 1991-03-09 or a time such as 18:30."""
+    if not text or field["type"] not in ("date", "time"):
+        return ""
+    if field["type"] == "date":
+        year, month, day = text.split("-")
+        parts = {"year": year, "month": month, "day": day}
+    else:
+        hour, minute = text.split(":")
+        parts = {"hour": hour, "minute": minute}
+        if "dayPeriod" in field["order"]:
+            parts["hour"] = f"{int(hour) % 12 or 12:02}"
+            parts["dayPeriod"] = "p" if int(hour) >= 12 else "a"
+    return "".join(parts.get(part, "") for part in field["order"])
 
 
 async def select(hands: Hands, target: Any, option: str) -> None:
@@ -76,7 +171,7 @@ async def select(hands: Hands, target: Any, option: str) -> None:
         raise ValueError(f"{option!r} is disabled.")
     if state["open"]:
         element = await call(target.evaluate_handle, "(e, i) => e.options[i]", index)
-        await _click_in_list(hands, element.as_element())
+        await _click_option(hands, element.as_element())
     elif index != state["current"]:
         await _select_native(hands, target, state, index)
 
@@ -197,47 +292,90 @@ async def _is_gone(hands: Hands, element: Any) -> bool:
 
 async def _select_custom(hands: Hands, target: Any, option: str) -> None:
     call = hands.performer.call
+    searched = False
     if not await call(target.evaluate, _IS_OPEN):
         await hands.click(target)
     frame = await call(target.owner_frame)
     for attempt in range(round(_OPENS_WITHIN / _POLL)):
-        places = [frame]
+        lists = [_List(frame, _by_role)]
         if name := await call(target.evaluate, _LIST_ID):
             own = frame.locator(f'[id="{name}"]')
-            places = [own] if attempt * _POLL < _NAMED_LIST_FIRST else [own, frame]
-        for place in places:
-            options = place.get_by_role("option", name=option, exact=True)
-            if await call(options.count):
+            if await call(own.count) and await call(own.first.evaluate, _IS_TINY):
+                lists = [_List(own.first.locator("xpath=.."), _by_text)]
+            elif attempt * _POLL < _NAMED_LIST_FIRST:
+                lists = [_List(own, _by_role)]
+            else:
+                lists.insert(0, _List(own, _by_role))
+        for place in lists:
+            found = place.find(option)
+            if await call(found.count):
                 await hands.pause(*_LOOK)
-                element = await call(options.first.element_handle)
-                await _click_in_list(hands, element)
+                await _click_option(hands, found)
+                return
+        if attempt * _POLL >= _NAMED_LIST_FIRST and not searched:
+            searched = True
+            if await call(target.evaluate, _TAKES_TEXT):
+                await hands.fill(target, option, None, None, 0)  # It is a search.
+            elif found := await _scroll_to_option(hands, lists, option):
+                await _click_option(hands, found)
                 return
         await hands.performer.wait(_POLL)
     raise ValueError(f"Clicking {target!r} showed no option {option!r}.")
 
 
-async def _click_in_list(hands: Hands, option: Any) -> None:
-    """Click an option, after turning the wheel over its list if it is further down."""
+def _by_role(place: Any, option: str) -> Any:
+    return place.get_by_role("option", name=option, exact=True).first
+
+
+def _by_text(place: Any, option: str) -> Any:
+    return place.get_by_text(option, exact=True).last
+
+
+@dataclass
+class _List:
+    """Where options are, and how to find one.
+
+    Some dropdowns, such as those of Ant Design, have an invisible list for screen readers.
+    What people see is next to it and has no role, so it is found by its text.
+    """
+
+    place: Any
+    how: Callable[[Any, str], Any]
+
+    def find(self, option: str) -> Any:
+        return self.how(self.place, option)
+
+
+async def _scroll_to_option(hands: Hands, lists: list[_List], option: str) -> Any:
+    """Look for an option in a long list that only contains what it shows."""
     call = hands.performer.call
-    if await call(option.evaluate, "e => !!e.closest('[aria-disabled=true]')"):
+    for place in lists:
+        area = place.place
+        if place.how is _by_role:
+            first = area.get_by_role("option").first
+            if not await call(first.count):
+                continue
+            area = (await call(first.evaluate_handle, _LIST_AROUND)).as_element()
+            if area is None:
+                continue
+        await hands.move(area)
+        wanted = place.find(option)
+        for direction in (1, -1):
+            before = None
+            while (now := await call(area.evaluate, _SHOWN)) != before:
+                before = now
+                # Less than a page, so that nothing is skipped.
+                notches = max(1, int(0.6 * now["height"] / NOTCH))
+                await hands.scroll(direction * notches)
+                await hands.performer.wait(_LIST_SETTLES)
+                is_there = await call(wanted.count)
+                if is_there and (await hands.look(wanted)).state != "clipped":
+                    return wanted
+    return None
+
+
+async def _click_option(hands: Hands, option: Any) -> None:
+    disabled = "e => !!e.closest('[aria-disabled=true]')"
+    if await hands.performer.call(option.evaluate, disabled):
         raise ValueError(f"{option!r} is disabled.")
-    scroller = (await call(option.evaluate_handle, _SCROLLER)).as_element()
-    if scroller:
-        for _ in range(_ATTEMPTS):
-            (_, y), _ = await hands.measure(option)
-            (_, middle), (_, height) = await hands.measure(scroller)
-            if abs(y - middle) < height / 2:
-                break
-            await hands.scroll_over(scroller, y - middle)
-        else:
-            raise ValueError(f"The list could not be scrolled to {option!r}.")
-        # The list can hide a part of the option, where a click would miss it.
-        await hands.bring_into_view(option)
-        (_, middle), (_, height) = await hands.measure(scroller)
-        above, below = await call(scroller.evaluate, _BORDERS)
-        top, bottom = middle - height / 2 + above, middle + height / 2 - below
-        place = await hands.measure(option)
-        center, size = visible_part(*place, top, bottom)
-        await hands.click(center, without_edge(size))
-    else:
-        await hands.click(option)
+    await hands.click(option)

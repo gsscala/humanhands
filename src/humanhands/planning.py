@@ -70,7 +70,10 @@ class Planner:
         """Turn the wheel like somebody who reads on the way."""
         return _wheel(humanpath.browse(notches, self.person.scroller, rng=self._rng))
 
-    def type(self, text: str, *, wpm: float | None, typos: float) -> Plan:
+    def type(
+        self, text: str, *, wpm: float | None, typos: float, sending: bool = True
+    ) -> Plan:
+        """Type a text. Unless ``sending``, new lines are made with Shift and Enter."""
         typing = humankeys.generate(
             text.replace("\r\n", "\n").replace("\r", "\n"),
             wpm=wpm,
@@ -84,7 +87,23 @@ class Planner:
                 plan.append(Action(time, f"key_{direction}", (key,)))
             elif direction == "down":  # Not on every keyboard, so it is inserted.
                 plan.append(Action(time, "insert", (key,)))
-        return plan
+        return plan if sending else self._with_shift(plan)
+
+    def _with_shift(self, plan: Plan) -> Plan:
+        """Hold Shift while pressing Enter, because many pages send a text without it."""
+        shifted: Plan = []
+        for action in plan:
+            if action.arguments != ("Enter",):
+                shifted.append(action)
+                continue
+            earlier = shifted[-1].time if shifted else 0.0
+            if action.name == "key_down":
+                lead = _chord_gap(self._rng.choice(self.person.typist.shifts)[0])
+                time = max(earlier, action.time - lead)
+                shifted += [Action(time, "key_down", ("Shift",)), action]
+            else:
+                shifted += [action, action._replace(arguments=("Shift",))]
+        return shifted
 
     def find(self, typed: str, steps: int) -> Plan:
         """Type the start of an option's name, then press down, or up if negative."""

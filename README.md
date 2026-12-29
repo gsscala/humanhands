@@ -64,7 +64,7 @@ Use humanhands to click and type.*
 | Tool | What it does |
 | --- | --- |
 | `click` | Clicks something, after scrolling to it if it is out of sight |
-| `fill` | Clicks a field and replaces what it contains |
+| `fill` | Clicks a field and replaces what it contains. Dates are written like `1991-03-09` |
 | `type` | Types a text, with typos and corrections if you like |
 | `press` | Presses a key or shortcut |
 | `select` | Chooses an option of a dropdown |
@@ -115,7 +115,9 @@ with sync_playwright() as p:
     me.press("Enter")
 ```
 
-If something is out of sight, `click` and `move` scroll to it first.
+If something is out of sight, `click` and `move` scroll to it first, also in lists and
+panels inside the page. They follow what moves, and raise `ValueError` if something else
+covers it.
 
 ### Actions
 

@@ -33,15 +33,24 @@ connected to the same Chrome.
 Targets are Playwright selectors. What a snapshot shows as `button "Save"` is
 `role=button[name="Save"]`. `text="Exact text"` and CSS such as `#id` work too. If several match, append ` >> nth=0` for the first,
 ` >> nth=1` for the second, and so on. Elements in iframes are found without mentioning the
-iframe. What is out of sight is scrolled to.
+iframe. What is out of sight is scrolled to. A date field is one target, such as
+`input[type=date]`, although a snapshot shows its parts.
 
-If several tabs are open, say which one with `tab`, a part of its address."""
+If several tabs are open, say which one with `tab`, a part of its address or title."""
 
 _NO_CHROME = """\
 There is no Chrome to control at {url}. Somebody has to start it with a profile of its own:
 google-chrome --remote-debugging-port=9222 --user-data-dir=$HOME/.humanhands-chrome
 (on a Mac, "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" instead of
 google-chrome)."""
+
+_UNSURE = """\
+Nothing was typed, because the last action failed and the text could end up in the wrong
+place. Use fill, or click where it belongs first. If the focus is right, repeat this."""
+
+_PART_OF_DATE = """. \
+The parts of a date field are no elements. Fill the whole field, such as input[type=date]
+with 1991-03-09."""
 
 
 class Problem(Exception):
@@ -85,6 +94,8 @@ class Browser:
         self._turn = asyncio.Lock()
         self._task: asyncio.Task | None = None
         self._doing = ""
+        self._aiming = False
+        self._unsure = False  # Something failed, so the focus may be elsewhere.
         self._acting = False
         self._finished = -_CAUSED
 
@@ -103,8 +114,15 @@ class Browser:
             if self._task:
                 news = await self._resume()
                 if self._task:
+                    self._unsure = True
                     raise Problem(f"{news} Nothing else was done.")
+            unsure = self._unsure and action in ("type", "press")
+            if unsure or targets:
+                self._unsure = False
+            if unsure:
+                raise Problem(_UNSURE)
             self._doing = doing
+            self._aiming = bool(targets)
             self._task = asyncio.ensure_future(
                 self._perform(done, action, targets, tab, arguments, options)
             )
@@ -145,7 +163,11 @@ class Browser:
             dialog.cancel()
         if task.done():
             self._task = None
-            return task.result()
+            try:
+                return task.result()
+            except Exception:
+                self._unsure = self._unsure or self._aiming
+                raise
         if self._dialog_came.is_set():
             return (
                 f"{self._doing} opened a dialog: {' '.join(self._dialogs.values())} "
@@ -164,7 +186,9 @@ class Browser:
     ) -> str:
         page = await self._find_tab(tab)
         await self._check_dialog(page)
-        if await page.evaluate("document.visibilityState") == "hidden":
+        if len(self._pages()) > 1:
+            # Behind another tab, some input is lost. Asking the page whether it is hidden
+            # is no use, because Playwright makes every tab say that it is not.
             await page.bring_to_front()
         found = [await self._find(page, target) for target in targets]
 
@@ -175,15 +199,13 @@ class Browser:
         written = [
             *(
                 self.transcript.element(page, frame, target)
-                for (frame, _), target in zip(found, targets, strict=True)
+                for frame, target, _ in found
             ),
             *map(repr, arguments),
             *(f"{name}={value!r}" for name, value in options.items()),
         ]
         before = page.url
-        elements = [
-            frame.locator(t) for (frame, _), t in zip(found, targets, strict=True)
-        ]
+        elements = [frame.locator(target) for frame, target, _ in found]
         method = getattr(self._humans[page], action)
         known = set(self._pages())
         self._last = None
@@ -200,7 +222,7 @@ class Browser:
         finally:
             self._acting = False
             self._finished = time.monotonic()
-        news = [done, *(note for _, note in found if note)]
+        news = [done, *(note for *_, note in found if note)]
         if page.is_closed():
             news.append("The tab closed.")
         elif page.url != before:
@@ -219,11 +241,20 @@ class Browser:
         ]
         fitting = [page for page in pages if part is None or part in page.url]
         if len(fitting) > 1 and part is not None:
-            fitting = [page for page in pages if page.url == part] or fitting
+            fitting = [page for page in pages if page.url.endswith(part)] or fitting
+        if not fitting:
+            titles = [await _title(page) for page in pages]
+            fitting = [
+                p for p, title in zip(pages, titles, strict=True) if part in title
+            ]
         if len(fitting) != 1:
             urls = "\n".join(page.url for page in pages) or "(none)"
-            problem = "No tab has that address." if not fitting else "Which tab?"
-            raise Problem(f"{problem} Pass a part of its address as tab:\n{urls}")
+            problem = (
+                "No tab has that address or title." if not fitting else "Which tab?"
+            )
+            raise Problem(
+                f"{problem} Pass a part of its address or title as tab:\n{urls}"
+            )
         page = fitting[0]
         self._watch(page)
         return page
@@ -292,8 +323,8 @@ class Browser:
         if forget:
             del self._dialogs[page]
 
-    async def _find(self, page: Any, selector: str) -> tuple[Any, str]:
-        """The frame that has an element, and what the agent should know about it."""
+    async def _find(self, page: Any, selector: str) -> tuple[Any, str, str]:
+        """The frame and selector of an element, and what the agent should know about it."""
         end = time.monotonic() + _FIND_WITHIN
         while True:
             counts = {}
@@ -308,16 +339,28 @@ class Browser:
             if having:
                 break
             if time.monotonic() > end:
-                raise Problem(f"Nothing on {page.url} matches {selector}")
+                hint = _PART_OF_DATE if "spinbutton" in selector else ""
+                raise Problem(f"Nothing on {page.url} matches {selector}{hint}")
             await asyncio.sleep(_POLL)
         frame = having[0]  # The page itself comes first.
+        if counts[frame] > 1:
+            # Pages often have a second one for phones, which is hidden.
+            visible = f"{selector} >> visible=true"
+            if await frame.locator(visible).count() == 1:
+                return frame, visible, ""
         if counts[frame] > 1:
             raise Problem(
                 f"{counts[frame]} elements match {selector}. Append ' >> nth=0' for the "
                 "first, ' >> nth=1' for the second, and so on."
             )
         note = "An iframe has a match as well, which was not used."
-        return frame, note if len(having) > 1 else ""
+        return frame, selector, note if len(having) > 1 else ""
+
+
+async def _title(page: Any) -> str:
+    with suppress(Exception):  # Such as while a dialog is open, when pages don't reply.
+        return await asyncio.wait_for(page.title(), 1)
+    return ""
 
 
 def _is_about_selector(error: Exception) -> bool:
@@ -423,7 +466,10 @@ def build(open_browser: Callable[[], Any], version: str = "") -> Any:
         wpm: float | None = None,
         tab: str | None = None,
     ) -> str:
-        """Click a field and type a text in place of what it contains."""
+        """Click a field and type a text in place of what it contains.
+
+        Write dates like 1991-03-09 and times like 18:30, however the page shows them.
+        """
         options = _typing(typos, wpm)
         return await tell(
             browser.act("Typing", "Filled in.", "fill", (target,), tab, text, **options)
