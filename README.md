@@ -56,6 +56,32 @@ me = AsyncHuman(page)
 await me.click(page.get_by_role("button"))
 ```
 
+### Filling in forms
+
+```python
+me.fill(page.get_by_label("Name"), "Ada Lovelace")
+me.select(page.get_by_label("Country"), "New Zealand")
+me.upload(page.get_by_text("Attach your CV"), "cv.pdf")
+```
+
+`fill` replaces what is in the field. `select` works with `<select>` and with dropdowns that
+a page builds itself, if their options have the ARIA role `option`. In a `<select>`, it
+finds the option with the keyboard; on a Mac, Playwright sets it. For `upload`, pass the
+button that opens the file chooser. The chooser itself never appears.
+
+### Recording a demo
+
+```python
+me = Human(page, speed=2, show_cursor=True)
+me.speed = 6  # Hurry through the cover letter
+me.fill(page.get_by_label("Cover letter"), letter)
+me.speed = 2
+```
+
+Playwright doesn't move the real pointer, so `show_cursor` draws one in the page. `speed`
+applies to everything, pauses included. Leave both out when the input should pass for a
+person's: the page can see the drawn pointer, and nobody types at six times their speed.
+
 ### Actions
 
 | Action | What it does |
@@ -66,6 +92,9 @@ await me.click(page.get_by_role("button"))
 | `scroll(notches, sideways=False)` | Turns the wheel down, or up if negative; a notch is about 100 pixels |
 | `browse(notches)` | Reads on for that many notches, with pauses and sometimes going back |
 | `type(text, wpm=None, typos=0)` | Types a text; `typos=1` mistypes and corrects as often as the person did |
+| `fill(target, text, size=None, wpm=None, typos=0)` | Clicks a field and replaces what it contains |
+| `select(target, option)` | Chooses an option of a dropdown by its label. Playwright only |
+| `upload(target, *files)` | Clicks what opens a file chooser and chooses files. Playwright only |
 | `press("ctrl+shift+t")` | Presses a key or shortcut |
 
 Keys have the names that Playwright uses, such as `ArrowLeft` and `Escape`. Upper and lower

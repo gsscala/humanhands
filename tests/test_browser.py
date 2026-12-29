@@ -4,53 +4,9 @@ import asyncio
 import random
 
 import pytest
+from conftest import PAGE, launch, person
 
-playwright = pytest.importorskip("playwright.sync_api")
-from playwright.async_api import async_playwright
-
-from humanhands import AsyncHuman, Human, Person
-
-PAGE = """
-<body style="height: 5000px">
-<input id="name" style="margin: 40px">
-<button id="far" style="position: absolute; top: 3300px; left: 300px">Far</button>
-<p id="word" style="position: absolute; top: 200px; left: 300px">word</p>
-<script>
-  window.log = [];
-  for (const type of ["click", "dblclick", "keydown", "wheel"])
-    addEventListener(type, (e) => log.push([type, e.target.id, e.isTrusted]), true);
-</script>
-"""
-
-
-async def launch(browser_type):
-    for options in ({}, {"channel": "chrome"}):
-        try:
-            return await browser_type.launch(**options)
-        except playwright.Error as error:
-            reason = error
-    pytest.skip(f"no browser: {reason}")
-
-
-@pytest.fixture
-def page():
-    with playwright.sync_playwright() as p:
-        for options in ({}, {"channel": "chrome"}):
-            try:
-                browser = p.chromium.launch(**options)
-                break
-            except playwright.Error as error:
-                reason = error
-        else:
-            pytest.skip(f"no browser: {reason}")
-        page = browser.new_page()
-        page.set_content(PAGE)
-        yield page
-        browser.close()
-
-
-def person(wpm=90):
-    return Person.sample(wpm=wpm, rng=random.Random(2))
+from humanhands import AsyncHuman, Human
 
 
 def test_fills_in_a_field(page):
@@ -69,6 +25,18 @@ def test_scrolls_to_what_is_out_of_sight(page):
     log = page.evaluate("log")
     assert ["click", "far", True] in log
     assert sum(entry[0] == "wheel" for entry in log) > 20
+
+
+def test_scrolls_in_a_window_whose_size_playwright_did_not_choose(page):
+    context = page.context.browser.new_context(no_viewport=True)
+    page = context.new_page()
+    page.set_content(PAGE)
+    assert page.viewport_size is None
+    me = Human(page, person(), rng=random.Random(3), speed=3)
+    me.click(page.locator("#far"))
+    assert ["click", "far", True] in page.evaluate("log")
+    with pytest.raises(ValueError, match="out of sight"):
+        me.drag((50, 50), page.locator("#name"), 20)
 
 
 def test_drags_to_what_is_out_of_sight(page):
@@ -100,6 +68,9 @@ def test_hidden_elements_are_reported(page):
 
 
 def test_async_api():
+    pytest.importorskip("playwright")
+    from playwright.async_api import async_playwright
+
     async def main():
         async with async_playwright() as p:
             browser = await launch(p.chromium)

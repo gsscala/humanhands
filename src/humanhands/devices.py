@@ -21,41 +21,44 @@ class PlaywrightDevice:
     """
 
     def __init__(self, page: Any, rng: random.Random) -> None:
-        self._page = page
-        width, height = self.viewport() or (1280, 720)
+        self.page = page
+        size = page.viewport_size or {"width": 1280, "height": 720}
+        width, height = size["width"], size["height"]
         self._position = rng.uniform(0, width), rng.uniform(0, height)
 
     def position(self) -> Point:
         return self._position
 
-    def viewport(self) -> tuple[float, float] | None:
-        size = self._page.viewport_size
-        return (size["width"], size["height"]) if size else None
+    def viewport(self) -> Any:
+        if size := self.page.viewport_size:
+            return size["width"], size["height"]
+        # Playwright did not choose the size, such as in a browser that was already open.
+        return self.page.evaluate("[innerWidth, innerHeight]")
 
     def locate(self, element: Any) -> Any:
         return element.bounding_box()
 
     def move(self, x: float, y: float) -> Any:
         self._position = x, y
-        return self._page.mouse.move(x, y)
+        return self.page.mouse.move(x, y)
 
     def button_down(self, button: Button, count: int) -> Any:
-        return self._page.mouse.down(button=button, click_count=count)
+        return self.page.mouse.down(button=button, click_count=count)
 
     def button_up(self, button: Button, count: int) -> Any:
-        return self._page.mouse.up(button=button, click_count=count)
+        return self.page.mouse.up(button=button, click_count=count)
 
     def scroll(self, right: int, down: int) -> Any:
-        return self._page.mouse.wheel(NOTCH * right, NOTCH * down)
+        return self.page.mouse.wheel(NOTCH * right, NOTCH * down)
 
     def key_down(self, key: str) -> Any:
-        return self._page.keyboard.down(key)
+        return self.page.keyboard.down(key)
 
     def key_up(self, key: str) -> Any:
-        return self._page.keyboard.up(key)
+        return self.page.keyboard.up(key)
 
     def insert(self, text: str) -> Any:
-        return self._page.keyboard.insert_text(text)
+        return self.page.keyboard.insert_text(text)
 
 
 class Desktop:

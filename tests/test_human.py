@@ -1,6 +1,7 @@
 import asyncio
 import random
 import time
+from itertools import pairwise
 from statistics import median
 from types import SimpleNamespace
 
@@ -280,6 +281,16 @@ def test_scrolls_to_elements_out_of_sight(device, y):
     assert page.names()[-2:] == ["button_down", "button_up"]
 
 
+def test_aims_at_the_visible_part(device):
+    for y in (-28, 570):  # Two pixels more than half of it can be seen.
+        button = {"x": 100, "y": y, "width": 80, "height": 56}
+        for seed in range(40):
+            page = Page()
+            human(page, seed).click(button)
+            assert 0 <= page.position()[1] <= 600
+            assert "scroll" not in page.names()
+
+
 def test_gives_up_on_elements_that_stay_out_of_sight(device):
     page = Page(stuck=True)
     with pytest.raises(ValueError, match="scrolled into view"):
@@ -375,3 +386,50 @@ def test_points_need_a_size_and_elements_do_not(device):
         human(device).click((5, 5))
     with pytest.raises(TypeError, match="measured"):
         human(device).click({"x": 0, "y": 0, "width": 9, "height": 9}, 5)
+
+
+def test_speed_shortens_everything_alike(device):
+    times = []
+    for speed in (1, 4):
+        device.now = 0.0
+        device.log.clear()
+        rng = random.Random(1)
+        me = Human(device, Person.sample(rng=rng), rng=rng, speed=speed)
+        me.click((800, 400), 40)
+        me.type("Dear Sir or Madam")
+        times.append([entry[0] for entry in device.log])
+    assert times[1] == pytest.approx([time / 4 for time in times[0]])
+
+
+def test_speed_can_change_but_double_clicks_stay_quick(device):
+    me = human(device)
+    me.speed = 0.1
+    me.click(count=2)
+    assert device.log[2][0] - device.log[0][0] < 0.4
+    for speed in (0, -1, float("nan"), float("inf")):
+        with pytest.raises(ValueError, match="positive"):
+            me.speed = speed
+    assert me.speed == 0.1
+
+
+def test_fill_selects_the_old_text_where_it_cannot_look(device):
+    human(device).fill((300, 200), "new", size=30)
+    keys = [entry[2][0] for entry in device.log if entry[1] == "key_down"]
+    assert keys[1:] == ["a", "n", "e", "w"]
+    device.log.clear()
+    human(device).fill((300, 200), "", size=30)
+    keys = [entry[2][0] for entry in device.log if entry[1] == "key_down"]
+    assert keys[1:] == ["a", "Backspace"]
+
+
+def test_searches_in_lists_never_pause_for_long(device):
+    for seed in range(100):
+        rng = random.Random(seed)
+        plan = Planner(Person.sample(rng=rng), rng).find("new z", -3)
+        times = [action.time for action in plan]
+        assert times == sorted(times)
+        assert max(b - a for a, b in pairwise(times)) < 0.71
+        assert [a.arguments[0] for a in plan if a.name == "key_down"] == [
+            *"new z",
+            *["ArrowUp"] * 3,
+        ]

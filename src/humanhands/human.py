@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import math
 import random
+from os import PathLike
 from typing import Any
 
+from . import forms
 from .actions import Button, Device, Size
-from .devices import wrap
+from .devices import PlaywrightDevice, wrap
 from .hands import Hands
 from .people import Person
 from .performing import BlockingPerformer, Performer, finish
@@ -21,10 +24,28 @@ class _Base:
         person: Person | None = None,
         *,
         rng: random.Random | None = None,
+        speed: float = 1.0,
+        show_cursor: bool = False,
     ) -> None:
         rng = rng or random.Random()
+        device = wrap(device, rng)
+        if show_cursor and not isinstance(device, PlaywrightDevice):
+            raise TypeError("The cursor can only be drawn in a Playwright page.")
         self.person = person or Person.sample(rng=rng)
-        self._hands = Hands(self._performer(wrap(device, rng)), self.person, rng)
+        performer = self._performer(device, show_cursor=show_cursor)
+        self._hands = Hands(performer, self.person, rng)
+        self.speed = speed
+
+    @property
+    def speed(self) -> float:
+        """How many times faster than the person everything happens. Can be changed."""
+        return self._hands.performer.speed
+
+    @speed.setter
+    def speed(self, speed: float) -> None:
+        if not 0 < speed < math.inf:
+            raise ValueError(f"The speed has to be positive, not {speed!r}.")
+        self._hands.performer.speed = speed
 
 
 class Human(_Base):
@@ -34,6 +55,9 @@ class Human(_Base):
         device: A Playwright ``Page``, ``humanhands.Desktop()``, or any ``Device``.
         person: Whose hands these are. By default somebody is picked at random.
         rng: Source of randomness. Pass a seeded one for repeatable results.
+        speed: How many times faster to do everything. Above 1, it is no longer how
+            people move and type, so use it for demos.
+        show_cursor: Draw the pointer in the page, for recordings and for watching.
     """
 
     _performer = BlockingPerformer
@@ -68,6 +92,26 @@ class Human(_Base):
     def type(self, text: str, *, wpm: float | None = None, typos: float = 0.0) -> None:
         """Type with this person's rhythm. ``typos=1`` errs as often as they do."""
         finish(self._hands.type(text, wpm, typos))
+
+    def fill(
+        self,
+        target: Any,
+        text: str,
+        *,
+        size: Size | None = None,
+        wpm: float | None = None,
+        typos: float = 0.0,
+    ) -> None:
+        """Click a field and type a text in place of what it contains."""
+        finish(self._hands.fill(target, text, size, wpm, typos))
+
+    def select(self, target: Any, option: str) -> None:
+        """Choose an option of a dropdown by its label. Needs a Playwright page."""
+        finish(forms.select(self._hands, target, option))
+
+    def upload(self, target: Any, *files: str | PathLike[str]) -> None:
+        """Click what opens a file chooser, and choose these files. Needs a page."""
+        finish(forms.upload(self._hands, target, files))
 
     def press(self, shortcut: str) -> None:
         """Press a key or a shortcut such as ``"ctrl+c"``."""
@@ -111,6 +155,26 @@ class AsyncHuman(_Base):
     ) -> None:
         """Type with this person's rhythm. ``typos=1`` errs as often as they do."""
         await self._hands.type(text, wpm, typos)
+
+    async def fill(
+        self,
+        target: Any,
+        text: str,
+        *,
+        size: Size | None = None,
+        wpm: float | None = None,
+        typos: float = 0.0,
+    ) -> None:
+        """Click a field and type a text in place of what it contains."""
+        await self._hands.fill(target, text, size, wpm, typos)
+
+    async def select(self, target: Any, option: str) -> None:
+        """Choose an option of a dropdown by its label. Needs a Playwright page."""
+        await forms.select(self._hands, target, option)
+
+    async def upload(self, target: Any, *files: str | PathLike[str]) -> None:
+        """Click what opens a file chooser, and choose these files. Needs a page."""
+        await forms.upload(self._hands, target, files)
 
     async def press(self, shortcut: str) -> None:
         """Press a key or a shortcut such as ``"ctrl+c"``."""

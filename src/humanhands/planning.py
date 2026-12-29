@@ -18,6 +18,11 @@ from .people import Person
 _DOUBLE_CLICK_GAP = (0.06, 0.14)
 _SHORT_HOLD = 0.15  # Longest hold within a double click, which has to be quick.
 
+_BEFORE_ARROWS = (0.15, 0.4)  # Seconds from typing to pressing an arrow key.
+_FORGETS = (
+    0.7  # Longest pause while typing in a list, which starts over after a second.
+)
+
 _CHORD_GAP = (0.005, 0.6)  # Shortest and longest time between two keys of a shortcut.
 
 
@@ -81,6 +86,19 @@ class Planner:
                 plan.append(Action(time, "insert", (key,)))
         return plan
 
+    def find(self, typed: str, steps: int) -> Plan:
+        """Type the start of an option's name, then press down, or up if negative."""
+        plan = self.type(typed, wpm=None, typos=0.0) if typed else []
+        if steps:
+            # Timed like a letter that is typed as often.
+            arrow = "ArrowDown" if steps > 0 else "ArrowUp"
+            presses = [
+                action._replace(arguments=(arrow,))
+                for action in self.type("j" * abs(steps), wpm=None, typos=0.0)
+            ]
+            plan = then(plan, presses, self._rng.uniform(*_BEFORE_ARROWS))
+        return _without_pauses(plan, _FORGETS)
+
     def press(self, shortcut: str) -> Plan:
         """Press keys one after the other and release them in reverse.
 
@@ -105,6 +123,16 @@ def _wheel(turns: humanpath.scrolling.Notches, sideways: bool = False) -> Plan:
         Action(time, "scroll", (step, 0) if sideways else (0, step))
         for time, step in turns
     ]
+
+
+def _without_pauses(plan: Plan, longest: float) -> Plan:
+    shortened: Plan = []
+    now = before = 0.0
+    for action in plan:
+        now += min(longest, action.time - before)
+        before = action.time
+        shortened.append(action._replace(time=now))
+    return shortened
 
 
 def _chord_gap(seconds: float) -> float:

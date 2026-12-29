@@ -26,14 +26,14 @@ Plan = list[Action]
 class Device(Protocol):
     """A mouse and a keyboard.
 
-    The methods of a device for ``AsyncHuman`` return awaitables, except ``position`` and
-    ``viewport``.
+    The methods of a device for ``AsyncHuman`` return awaitables, except ``position``.
+    ``viewport`` may do either.
     """
 
     def position(self) -> Point: ...
 
-    def viewport(self) -> tuple[float, float] | None:
-        """Size of the visible area, or None if elements are never out of sight."""
+    def viewport(self) -> Any:
+        """Width and height of what is visible, or None if nothing is ever out of sight."""
 
     def locate(self, element: Any) -> Any:
         """Where an element is: a mapping with x, y, width, and height, or None."""

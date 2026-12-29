@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.0
+
+- New actions: `fill` replaces the text of a field, `select` chooses an option of a
+  dropdown, and `upload` chooses files.
+- `Human(page, show_cursor=True)` draws the pointer in the page, for recordings.
+- `Human(page, speed=2)` does everything twice as fast. `me.speed` can be changed later.
+- `click`, `move`, and `drag` scroll to what is out of sight in a Chrome that was already
+  open, or whenever Playwright doesn't set the window size. They used to miss it.
+- Something partly outside the window is aimed at where it is visible. Clicks could land
+  below the edge before.
+
 ## 0.1.2
 
 - Requires humankeys 0.1.1, which no longer holds keys for seconds at a time.

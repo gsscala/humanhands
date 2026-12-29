@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import asyncio
+import inspect
 import time
 from collections.abc import Callable
 from contextlib import suppress
 from typing import Any
 
+from . import cursor
 from .actions import Action, Device, Plan
 
 _LATE = 0.008  # Seconds behind schedule at which pointer positions are left out.
@@ -17,25 +19,41 @@ _UNDO = {"button_down": "button_up", "key_down": "key_up"}
 class Performer:
     """Uses a device whose methods return awaitables."""
 
-    def __init__(self, device: Device) -> None:
+    def __init__(
+        self, device: Device, speed: float = 1.0, *, show_cursor: bool = False
+    ) -> None:
         self.device = device
+        self.speed = speed
+        self._cursor_is_due = show_cursor
 
     async def wait(self, seconds: float) -> None:
+        """Wait in real time, whatever the speed."""
         await asyncio.sleep(seconds)
 
-    async def _call(self, method: Callable, *arguments: Any) -> Any:
+    async def call(self, method: Callable, *arguments: Any) -> Any:
         return await method(*arguments)
 
     async def locate(self, element: Any) -> Any:
-        return await self._call(self.device.locate, element)
+        return await self.call(self.device.locate, element)
 
-    async def perform(self, plan: Plan) -> None:
-        """Keep a plan on schedule. If it is interrupted, let go of everything."""
+    async def viewport(self) -> tuple[float, float] | None:
+        size = self.device.viewport()
+        return await size if inspect.isawaitable(size) else size
+
+    async def perform(self, plan: Plan, *, brisk: bool = False) -> None:
+        """Keep a plan on schedule. If it is interrupted, let go of everything.
+
+        ``brisk`` plans, which mean something else when slow, are never slowed down.
+        """
+        if self._cursor_is_due:
+            await cursor.show(self, self.device.page)
+            self._cursor_is_due = False
+        speed = max(1.0, self.speed) if brisk else self.speed
         held: list[Action] = []
         start = time.perf_counter()
         try:
             for action, following in zip(plan, [*plan[1:], None]):
-                delay = action.time - (time.perf_counter() - start)
+                delay = action.time / speed - (time.perf_counter() - start)
                 passing = following and action.name == following.name == "move"
                 if passing and delay < -_LATE:
                     continue  # Catch up instead of stretching the movement.
@@ -51,7 +69,7 @@ class Performer:
                     await self._do(action._replace(name=_UNDO[action.name]))
 
     async def _do(self, action: Action) -> None:
-        await self._call(getattr(self.device, action.name), *action.arguments)
+        await self.call(getattr(self.device, action.name), *action.arguments)
 
 
 class BlockingPerformer(Performer):
@@ -63,7 +81,7 @@ class BlockingPerformer(Performer):
     async def wait(self, seconds: float) -> None:
         time.sleep(seconds)  # noqa: ASYNC251 (it is meant to block)
 
-    async def _call(self, method: Callable, *arguments: Any) -> Any:
+    async def call(self, method: Callable, *arguments: Any) -> Any:
         return method(*arguments)
 
 

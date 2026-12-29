@@ -1,6 +1,6 @@
 [project]
 name = "humanhands"
-version = "0.1.2"
+version = "0.2.0"
 description = "State-of-the-art human-like mouse and keyboard control, for Playwright and the desktop"
 readme = "README.md"
 license = "MIT AND CC-BY-4.0"
