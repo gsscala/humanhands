@@ -262,6 +262,25 @@ def test_the_script_does_the_same_again(tmp_path, monkeypatch):
     with_agent(tmp_path, test, show_cursor=True)
 
 
+def test_notices_a_page_change_just_before_an_action(tmp_path, monkeypatch):
+    monkeypatch.setattr(server, "_CAUSED", 0.2)
+    find_tab = Browser._find_tab
+
+    async def test(agent):
+        async def change_page_then_find_tab(browser, part):
+            await agent.page.goto(f"{agent.url}next?late")
+            return await find_tab(browser, part)
+
+        await agent("press", keys="Tab")
+        await asyncio.sleep(0.3)
+        monkeypatch.setattr(Browser, "_find_tab", change_page_then_find_tab)
+        await agent("click", target="p")
+        lines = (await agent("script")).splitlines()
+        assert lines[-2].strip() == f"page.goto('{agent.url}next?late')"
+
+    with_agent(tmp_path, test)
+
+
 def test_a_seed_gives_the_same_person():
     first, second = (Browser(None, "", seed=4)._person for _ in range(2))
     assert first == second != Browser(None, "", seed=5)._person

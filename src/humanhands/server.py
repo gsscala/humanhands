@@ -85,6 +85,7 @@ class Browser:
         self._turn = asyncio.Lock()
         self._task: asyncio.Task | None = None
         self._doing = ""
+        self._acting = False
         self._finished = -_CAUSED
 
     async def act(
@@ -170,7 +171,7 @@ class Browser:
         moved = self._moved.pop(page, None)
         new = self.transcript.open(page, page.url, self._openers.get(page))
         if moved and not new:
-            self.transcript.go(page, moved)
+            self.transcript.go(page, page.url)
         written = [
             *(
                 self.transcript.element(page, frame, target)
@@ -186,6 +187,7 @@ class Browser:
         method = getattr(self._humans[page], action)
         known = set(self._pages())
         self._last = None
+        self._acting = True
         try:
             await method(*elements, *arguments, **options)
             if page in self._dialogs:
@@ -196,6 +198,7 @@ class Browser:
                 self._openers[new] = self._last
             await asyncio.sleep(_REACT)
         finally:
+            self._acting = False
             self._finished = time.monotonic()
         news = [done, *(note for _, note in found if note)]
         if page.is_closed():
@@ -244,7 +247,7 @@ class Browser:
 
     def _is_ours(self) -> bool:
         """Whether what happens now is put down to an action of ours."""
-        return bool(self._task) or time.monotonic() - self._finished < _CAUSED
+        return self._acting or time.monotonic() - self._finished < _CAUSED
 
     def _note_tab(self, page: Any) -> None:
         self._watch(page)
