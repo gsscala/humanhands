@@ -329,7 +329,9 @@ def test_says_when_nothing_scrolled(tmp_path):
         assert await agent("scroll", notches=3) == "Scrolled."
         assert await agent("scroll", notches=-3) == "Scrolled."
         assert "nothing scrolled" in await agent("scroll", notches=-3)
-        assert "nothing scrolled" in await agent("browse", notches=-3)
+        # People turn back a little now and then while they read, which does scroll.
+        replies = [await agent("browse", notches=-3) for _ in range(6)]
+        assert any("nothing scrolled" in reply for reply in replies)
         assert await agent("browse", notches=3) == "Read on."
 
     with_agent(tmp_path, test)
@@ -455,12 +457,15 @@ def test_waits_for_the_page_that_a_click_asked_for(tmp_path, monkeypatch):
 
 
 def test_says_when_chrome_keeps_the_input(tmp_path):
+    asked = []
+
     async def test(agent):
         await agent.page.evaluate("document.querySelector('a').href = 'tel:123'")
         assert await agent("click", target="text=Next") == "Clicked."
         await asyncio.sleep(0.5)
         if await agent("click", target="#name") == "Clicked.":
-            pytest.skip("this browser does not ask")
+            return
+        asked.append(True)
         for tool, arguments in (
             ("fill", {"target": "#name", "text": "Ada"}),
             ("move", {"target": "#name"}),
@@ -471,3 +476,5 @@ def test_says_when_chrome_keeps_the_input(tmp_path):
         assert await agent("fill", target="#name", text="Ada") == "Filled in."
 
     with_agent(tmp_path, test)
+    if not asked:  # A skip in the test itself would count as a failure.
+        pytest.skip("this browser does not ask")
