@@ -2,7 +2,8 @@
 
 humanhands uses a mouse and keyboard like one particular person would. It moves, clicks,
 scrolls, types, and presses shortcuts, in a [Playwright](https://playwright.dev/python/)
-page or on your desktop. The timing comes from recordings of real people.
+page or on your desktop. The timing comes from recordings of real people. Watch it write a
+postcard on [humanhands.gsscala.com](https://humanhands.gsscala.com/).
 
 ```python
 from humanhands import Human

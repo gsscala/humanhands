@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Send a postcard</title>
+<!-- The page that is used in the demo. It works by itself, which is how dev/record.py uses it. -->
+<style>
+@font-face { font-family: "Recursive Casual"; src: url("assets/fonts/recursive-casual.woff2") format("woff2"); font-weight: 800; }
+@font-face { font-family: "Recursive Sans"; src: url("assets/fonts/recursive-sans.woff2") format("woff2"); font-weight: 400 700; }
+:root { color-scheme: light; --ink: #2b1230; --soft: #65536a; --line: #cdbfd1; --pink: #b80058; }
+* { box-sizing: border-box; }
+html { scrollbar-width: none; background: #ece6ee; }
+body { position: relative; height: 760px; margin: 0; padding: 18px 24px; color: var(--ink); font: 16px/1.4 "Recursive Sans", sans-serif; user-select: none; overflow-x: hidden; }
+h1 { margin: 0 0 12px; font: 800 24px/1.1 "Recursive Casual", sans-serif; }
+.card { position: relative; display: grid; grid-template: 124px 1fr / 1.25fr 1fr; height: 262px; padding: 18px; background: #fff; border-radius: 4px; box-shadow: 0 1px 0 #d5cad8, 0 10px 24px -14px #2b123080; }
+.field { position: relative; display: flex; flex-direction: column; gap: 7px; }
+.field > span { font-size: 13px; color: var(--soft); }
+.field [role] { flex: 1; outline: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.to { grid-area: 2 / 2; padding-left: 22px; }
+.to [role] { font-size: 20px; line-height: 36px; background: linear-gradient(#0000 35px, var(--line) 0) 0 0 / 100% 36px; }
+.message { grid-area: 1 / 1 / 3 / 2; padding-right: 22px; border-right: 1.5px solid var(--line); }
+.message [role] { font-size: 21px; line-height: 1.4; }
+.field [role]:focus, .field .focused { box-shadow: 0 0 0 4px #fff, 0 0 0 6px var(--ink); border-radius: 1px; }
+.caret { display: inline-block; width: 2px; height: 1.1em; margin-right: -2px; vertical-align: -0.2em; background: var(--pink); }
+.slot { position: absolute; top: 18px; right: 18px; display: grid; place-items: center; width: 80px; height: 98px; border: 1.5px dashed var(--soft); color: var(--soft); font-size: 13px; text-align: center; }
+.slot .stamp { position: absolute; top: -1px; left: 1px; rotate: 2deg; cursor: default; filter: drop-shadow(0 0 1px #2b123099) drop-shadow(0 1px 2px #2b123055); }
+.slot:has(.stamp) { border-color: #0000; }
+.postmark { position: absolute; top: 34px; right: 66px; width: 132px; opacity: 0; rotate: -8deg; pointer-events: none; }
+.sent .postmark { opacity: 0.85; }
+.tray { display: flex; align-items: center; gap: 14px; margin-top: 18px; }
+.tray p { margin: 0 8px 0 0; }
+.stamp { width: 76px; height: 95px; cursor: grab; }
+.stamp svg { display: block; width: 100%; height: 100%; pointer-events: none; }
+.tray .held { position: relative; z-index: 3; filter: drop-shadow(0 6px 5px #2b123066); }
+.used { visibility: hidden; }
+fieldset { margin: 40px 0 0; padding: 0; border: 0; }
+legend { padding: 0; margin-bottom: 8px; }
+fieldset label { float: left; }
+fieldset input { position: absolute; opacity: 0; }
+fieldset span { display: block; padding: 7px 15px; border: 1.5px solid var(--ink); margin-right: -1.5px; background: #fff; }
+fieldset input:checked + span { background: var(--ink); color: #fff; }
+fieldset label:first-of-type span { border-radius: 6px 0 0 6px; }
+fieldset label:last-of-type span { border-radius: 0 6px 6px 0; }
+.end { display: flex; align-items: center; gap: 18px; clear: both; padding-top: 26px; }
+button { padding: 10px 26px; background: var(--pink); color: #fff; border: 0; border-radius: 6px; font: 600 17px/1.4 "Recursive Sans", sans-serif; }
+button.down { background: #8a0042; }
+.end p { margin: 0; }
+.short { display: none; }
+@media (max-width: 500px) {
+  body { height: 860px; padding: 14px; }
+  .card { grid-template: 116px 1fr / 1fr; height: 290px; padding: 14px; }
+  .to { grid-area: 1 / 1; padding: 0 98px 14px 0; }
+  .message { grid-area: 2 / 1; padding: 12px 0 0; border: 0; border-top: 1.5px solid var(--line); }
+  .message [role] { font-size: 19px; }
+  .slot { top: 14px; right: 14px; }
+  .tray { flex-wrap: wrap; justify-content: space-between; gap: 8px; }
+  .tray p { width: 100%; margin: 0; }
+  fieldset span { padding-inline: 12px; }
+  .long { display: none; }
+  .short { display: inline; }
+}
+</style>
+</head>
+<body>
+<h1>Send a postcard</h1>
+<div class="card">
+  <label class="field to"><span id="to">To</span><div role="textbox" aria-labelledby="to" contenteditable="true" spellcheck="false"></div></label>
+  <label class="field message"><span id="message">Message</span><div role="textbox" aria-labelledby="message" aria-multiline="true" contenteditable="true" spellcheck="false"></div></label>
+  <div class="slot">Stamp<br>here</div>
+  <svg class="postmark" viewBox="0 0 132 60" fill="none" stroke="#2b1230" stroke-width="2"><circle cx="29" cy="30" r="27"/><circle cx="29" cy="30" r="18"/><path d="M20 30h18M58 14q9-7 18 0t18 0 18 0 18 0M58 25q9-7 18 0t18 0 18 0 18 0M58 36q9-7 18 0t18 0 18 0 18 0M58 47q9-7 18 0t18 0 18 0 18 0"/></svg>
+</div>
+<div class="tray">
+  <p>Drag a stamp onto the card.</p>
+  <div class="stamp" id="sun"></div><div class="stamp" id="lighthouse"></div><div class="stamp" id="fish"></div>
+</div>
+<fieldset>
+  <legend>It leaves on</legend>
+  <label><input type="radio" name="day" value="Monday"><span>Mon<b class="long" style="font-weight:400">day</b></span></label>
+  <label><input type="radio" name="day" value="Wednesday"><span>Wed<b class="long" style="font-weight:400">nesday</b></span></label>
+  <label><input type="radio" name="day" value="Friday"><span>Fri<b class="long" style="font-weight:400">day</b></span></label>
+  <label><input type="radio" name="day" value="Saturday"><span>Sat<b class="long" style="font-weight:400">urday</b></span></label>
+</fieldset>
+<div class="end"><button type="button">Send</button><p role="status"></p></div>
+<script>
+const find = (selector) => document.querySelector(selector);
+const stampArt = {
+  sun: ["#f7d154", '<circle cx="38" cy="42" r="15" fill="#e8543f"/><path d="M7 60q8-7 15.500 0t15.500 0 15.500 0 15.500 0V88H7z" fill="#2f6fb5"/><path d="M7 72q8-7 15.500 0t15.500 0 15.500 0 15.500 0" fill="none" stroke="#fff" stroke-width="2.500"/>'],
+  lighthouse: ["#a9cbf7", '<path d="M31 36h14l5 44H26z" fill="#fff"/><path d="M29.700 48h16.700l1.400 12H28.300zM27.200 71h21.700l1.100 9H26z" fill="#e8543f"/><path d="M31 26h14v10H31zM29 26l9-9 9 9z" fill="#2b1230"/><path d="M34 28h8v6h-8z" fill="#f7d154"/><path d="M7 80h62v8H7z" fill="#3c7a4d"/>'],
+  fish: ["#f3a6c4", '<path d="M14 48q20-24 40 0-20 24-40 0zM50 48l14-13v26z" fill="#2b1230"/><circle cx="25" cy="44" r="3" fill="#f3a6c4"/><path d="M35 38q6 10 0 20M42 41q4 7 0 14" fill="none" stroke="#f3a6c4" stroke-width="2.500"/>'],
+};
+// Perforated edges: a white stamp with holes punched along its outline.
+const holes = [];
+for (let x = 0; x <= 76; x += 9.5) holes.push([x, 0], [x, 95]);
+for (let y = 9.5; y < 95; y += 9.5) holes.push([0, y], [76, y]);
+for (const [name, [color, art]] of Object.entries(stampArt))
+  find(`#${name}`).innerHTML = `<svg viewBox="0 0 76 95"><mask id="edge-${name}"><rect width="76" height="95" fill="#fff"/>${holes.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="2.8"/>`).join("")}</mask><g mask="url(#edge-${name})"><rect width="76" height="95" fill="#fffdf6"/><rect x="7" y="7" width="62" height="81" fill="${color}"/>${art}</g></svg>`;
+
+let drag = null;
+function hold(x, y) {
+  const stamp = document.elementFromPoint(x, y)?.closest(".tray .stamp");
+  if (stamp) { drag = { stamp, x, y }; stamp.classList.add("held"); }
+}
+function pull(x, y) {
+  if (drag) drag.stamp.style.transform = `translate(${x - drag.x}px, ${y - drag.y}px)`;
+}
+function drop(x, y) {
+  if (!drag) return;
+  const { stamp } = drag;
+  drag = null;
+  stamp.classList.remove("held");
+  stamp.style.transform = "";
+  const box = find(".slot").getBoundingClientRect();
+  if (x < box.left || x > box.right || y < box.top || y > box.bottom) return;
+  find(".slot .stamp")?.remove();
+  document.querySelectorAll(".used").forEach((used) => used.classList.remove("used"));
+  const copy = stamp.cloneNode(true);
+  copy.removeAttribute("id");
+  find(".slot").append(copy);
+  stamp.classList.add("used");
+}
+addEventListener("mousedown", (event) => { if (event.target.closest(".stamp")) event.preventDefault(); hold(event.clientX, event.clientY); });
+addEventListener("mousemove", (event) => pull(event.clientX, event.clientY));
+addEventListener("mouseup", (event) => drop(event.clientX, event.clientY));
+find("button").addEventListener("click", () => {
+  document.body.classList.add("sent");
+  const day = find("input:checked")?.value;
+  find("[role=status]").textContent = day ? `Sent. It leaves on ${day}.` : "Sent.";
+});
+
+// For replaying what humanhands did here, without taking the visitor's focus.
+const fields = [...document.querySelectorAll("[role=textbox]")];
+let focused = null, pressed = null, position = [0, 0];
+const texts = new Map();
+function write(field, text) {
+  texts.set(field, text);
+  field.textContent = text;
+  if (field === focused) field.append(Object.assign(document.createElement("i"), { className: "caret" }));
+}
+function focus(field) {
+  const before = focused;
+  focused = field;
+  before?.classList.remove("focused");
+  if (before) write(before, texts.get(before) ?? "");
+  field?.classList.add("focused");
+  if (field) write(field, texts.get(field) ?? "");
+}
+window.replay = {
+  reset() {
+    focus(null);
+    fields.forEach((field) => write(field, ""));
+    if (drag) { drag.stamp.style.transform = ""; drag.stamp.classList.remove("held"); drag = null; }
+    find(".slot .stamp")?.remove();
+    document.querySelectorAll(".used").forEach((used) => used.classList.remove("used"));
+    document.querySelectorAll("input").forEach((input) => { input.checked = false; });
+    find("button").classList.remove("down");
+    document.body.classList.remove("sent");
+    find("[role=status]").textContent = "";
+    scrollTo(0, 0);
+  },
+  move(x, y) { position = [x, y]; pull(x, y); },
+  button_down() {
+    pressed = document.elementFromPoint(...position);
+    pressed?.closest("button")?.classList.add("down");
+    focus(pressed?.closest(".field")?.querySelector("[role]") ?? null);
+    hold(...position);
+  },
+  button_up() {
+    find("button").classList.remove("down");
+    if (drag) drop(...position);
+    const day = pressed?.closest("fieldset label")?.querySelector("input");
+    if (day) day.checked = true; // Clicking the label would take the focus.
+    else pressed?.closest("button")?.click();
+  },
+  key_down(key) {
+    if (key === "Tab") focus(fields[fields.indexOf(focused) + 1] ?? null);
+    else if (key === "Backspace") write(focused, texts.get(focused).slice(0, -1));
+    else if (key.length === 1) write(focused, texts.get(focused) + key);
+  },
+  key_up() {},
+  scroll(right, down) { scrollBy(0, 100 * down); },
+};
+</script>
+</body>
+</html>

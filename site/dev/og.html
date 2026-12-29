@@ -1,0 +1,31 @@
+<!doctype html>
+<html data-theme="light">
+<meta charset="utf-8">
+<title>Source of og.png</title>
+<link rel="stylesheet" href="../style.css">
+<style>
+  body { position: relative; width: 1200px; height: 630px; padding: 52px 0 0 64px; background: var(--hero); overflow: hidden; }
+  .name { font-size: 30px; }
+  h1 { width: 8ch; padding: 24px 0 0; font-size: 104px; }
+  .window { position: absolute; left: 600px; top: 96px; width: 800px; height: 700px; rotate: -4deg; box-shadow: 0 30px 60px -30px #2b1230; }
+  iframe { --ratio: 1.12; }
+  .pointer { --ratio: 1.12; }
+</style>
+<p class="name">humanhands</p>
+<h1>Give your script human hands</h1>
+<div class="window">
+  <iframe src="../postcard.html" scrolling="no"></iframe>
+  <svg class="pointer"><g transform="translate(480 190)" class="down"><circle r="15"/><path d="M0 0V17.500L4.300 13.700 7 20 10 18.700 7.300 12.500H13Z"/></g></svg>
+</div>
+<script type="module">
+  const frame = document.querySelector("iframe");
+  while (!frame.contentWindow?.replay) await new Promise((done) => setTimeout(done, 30));
+  const page = frame.contentWindow.replay;
+  page.move(80, 120);
+  page.button_down();
+  page.button_up();
+  for (const key of "The sea is freezing, but we swam anyway.") page.key_down(key);
+  page.move(396, 385);
+  page.button_down();
+  page.move(480, 190);
+</script>

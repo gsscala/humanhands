@@ -29,6 +29,7 @@ desktop = ["pynput>=1.8"]
 name = "gsscala"
 
 [project.urls]
+Homepage = "https://humanhands.gsscala.com/"
 Repository = "https://github.com/gsscala/humanhands"
 Issues = "https://github.com/gsscala/humanhands/issues"
 Changelog = "https://github.com/gsscala/humanhands/blob/main/CHANGELOG.md"
