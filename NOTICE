@@ -1,6 +1,6 @@
-src/humanhands/data/habits.bin is licensed under CC BY 4.0
+src/humanhands/data/clicks.bin is licensed under CC BY 4.0
 (https://creativecommons.org/licenses/by/4.0/), not under the MIT license.
 
-It holds the timing of clicks and wheel events from:
+It holds the timing of clicks from:
 Latifzadeh, Gwizdka, and Leiva, "A Versatile Dataset of Mouse and Eye Movements on Search
 Engine Results Pages", https://zenodo.org/records/15236546

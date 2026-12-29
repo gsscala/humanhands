@@ -62,6 +62,7 @@ await me.click(page.get_by_role("button"))
 | `click(target, size, button="left", count=1)` | Clicks a target, or where the pointer is; `count=2` double-clicks |
 | `drag(source, target, size)` | Drags from one element or point to another |
 | `scroll(notches, sideways=False)` | Turns the wheel down, or up if negative; a notch is about 100 pixels |
+| `browse(notches)` | Reads on for that many notches, with pauses and sometimes going back |
 | `type(text, wpm=None, typos=0)` | Types a text; `typos=1` mistypes and corrects as often as the person did |
 | `press("ctrl+shift+t")` | Presses a key or shortcut |
 
@@ -94,13 +95,14 @@ desktop or a phone emulator.
 | --- | --- | ---: |
 | Pointer movements | [humanpath](https://github.com/gsscala/humanpath) | 131 |
 | Typing, typos, and shortcuts | [humankeys](https://github.com/gsscala/humankeys) | 74 |
-| Clicks and scrolling | 2,094 clicks and 41,350 wheel notches, in this package | 44 |
+| Scrolling | [humanpath](https://github.com/gsscala/humanpath) | 34 |
+| Clicks | 2,145 recorded clicks, in this package | 45 |
 
 Both libraries compare themselves with other generators, using classifiers trained to tell
 generated input from real input. They come out ahead of every open-source tool tested, but
 can still be told apart from real people.
 
-These are three groups of people, so a simulated person has one's typing and another's
+These are different groups of people, so a simulated person has one's typing and another's
 clicks. Real people probably combine such habits in ways that this doesn't capture. We
 haven't measured how realistic the combination is, nor tried commercial bot detection.
 
@@ -119,12 +121,12 @@ uv run ruff check
 uv run ruff format
 ```
 
-`tools/build_habits.py` rebuilds the recorded clicks and scrolling.
+`tools/build_clicks.py` rebuilds the recorded clicks.
 
 ## License
 
 The code is under the [MIT license](https://github.com/gsscala/humanhands/blob/main/LICENSE).
-The clicks and scrolling in `habits.bin` are adapted from Latifzadeh, Gwizdka, and Leiva,
+The clicks in `clicks.bin` are adapted from Latifzadeh, Gwizdka, and Leiva,
 [A Versatile Dataset of Mouse and Eye Movements on Search Engine Results
 Pages](https://zenodo.org/records/15236546), under
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See

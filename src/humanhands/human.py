@@ -155,6 +155,10 @@ class Human(_Hands):
         """Turn the wheel down, or up if negative. A notch is about 100 pixels."""
         self._run(iter([self._plan.scroll(notches, sideways=sideways)]))
 
+    def browse(self, notches: int) -> None:
+        """Read on for this many notches, with pauses and sometimes going back."""
+        self._run(iter([self._plan.browse(notches)]))
+
     def type(self, text: str, *, wpm: float | None = None, typos: float = 0.0) -> None:
         """Type with this person's rhythm. ``typos=1`` errs as often as they do."""
         self._run(self._writing(text, wpm, typos))
@@ -222,6 +226,10 @@ class AsyncHuman(_Hands):
     async def scroll(self, notches: int, *, sideways: bool = False) -> None:
         """Turn the wheel down, or up if negative. A notch is about 100 pixels."""
         await self._run(iter([self._plan.scroll(notches, sideways=sideways)]))
+
+    async def browse(self, notches: int) -> None:
+        """Read on for this many notches, with pauses and sometimes going back."""
+        await self._run(iter([self._plan.browse(notches)]))
 
     async def type(
         self, text: str, *, wpm: float | None = None, typos: float = 0.0

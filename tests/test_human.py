@@ -76,7 +76,7 @@ def test_click_timing_is_a_persons_own(device):
         me.click()
     times = [entry[0] for entry in device.log]
     holds = [up - down for down, up in zip(times[::2], times[1::2], strict=True)]
-    recorded = [click.hold for click in me.person.habits.clicks]
+    recorded = [click.hold for click in me.person.clicks]
     assert all(min(abs(hold - r) for r in recorded) < 1e-6 for hold in holds)
 
 
@@ -106,12 +106,18 @@ def test_drags_with_the_button_down(device):
 def test_scrolls_as_far_as_asked(device, notches):
     human(device).scroll(notches)
     assert sum(down for _, _, (_, down) in device.log) == notches
-    assert len(device.log) == abs(notches)
+    assert len(device.log) >= abs(notches)  # People sometimes go back a little.
+
+
+def test_reads_its_way_down(device):
+    human(device).browse(30)
+    assert sum(down for _, _, (_, down) in device.log) == 30
 
 
 def test_scrolls_sideways(device):
     human(device).scroll(3, sideways=True)
-    assert {arguments for _, _, arguments in device.log} == {(1, 0)}
+    assert sum(right for _, _, (right, _) in device.log) == 3
+    assert all(down == 0 for _, _, (_, down) in device.log)
 
 
 def test_types_and_inserts_other_characters(device):

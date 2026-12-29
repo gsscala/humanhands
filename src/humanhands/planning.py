@@ -7,6 +7,7 @@ from collections.abc import Sequence
 
 import humankeys
 import humanpath
+import humanpath.scrolling
 
 from .actions import Action, Button, Plan, Point, duration, then
 from .keys import parse_shortcut
@@ -38,7 +39,7 @@ class Planner:
 
     def click(self, button: Button = "left", count: int = 1) -> Plan:
         """Rest, press, and release, ``count`` times in quick succession."""
-        clicks = [self._rng.choice(self.person.habits.clicks) for _ in range(count)]
+        clicks = [self._rng.choice(self.person.clicks) for _ in range(count)]
         plan: Plan = []
         now = clicks[0].wait
         for number, click in enumerate(clicks, 1):
@@ -52,31 +53,19 @@ class Planner:
         self, start: Point, target: Point, size: float | tuple[float, float]
     ) -> Plan:
         """Move with the left button down."""
-        press, release = self._rng.sample(self.person.habits.clicks, 2)
+        press, release = self._rng.sample(self.person.clicks, 2)
         plan = [Action(press.wait, "button_down", ("left", 1))]
         plan = then(plan, self.move(start, target, size), press.hold)
         return then(plan, [Action(release.hold, "button_up", ("left", 1))])
 
     def scroll(self, notches: int, *, sideways: bool = False) -> Plan:
-        """Turn the wheel down, or up if negative, in bursts like those recorded."""
-        habits = self.person.habits
-        # Going somewhere takes longer bursts than reading along, which most of the
-        # recorded ones are from, so prefer them in proportion to their length.
-        lengths = [len(burst) + 1 for burst in habits.bursts]
-        step = 1 if notches > 0 else -1
-        plan: Plan = []
-        now = 0.0
-        left = abs(notches)
-        while left:
-            if plan:
-                now += self._rng.choice(habits.pauses)
-            burst = self._rng.choices(habits.bursts, lengths)[0]
-            for gap in [0.0, *burst][:left]:
-                now += gap
-                turn = (step, 0) if sideways else (0, step)
-                plan.append(Action(now, "scroll", turn))
-                left -= 1
-        return plan
+        """Turn the wheel down, or up if negative, to get somewhere."""
+        turns = humanpath.scroll(notches, self.person.scroller, rng=self._rng)
+        return _wheel(turns, sideways)
+
+    def browse(self, notches: int) -> Plan:
+        """Turn the wheel like somebody who reads on the way."""
+        return _wheel(humanpath.browse(notches, self.person.scroller, rng=self._rng))
 
     def type(self, text: str, *, wpm: float | None, typos: float) -> Plan:
         typing = humankeys.generate(
@@ -111,6 +100,13 @@ class Planner:
             _, rest = self._rng.choice(typist.shifts)
             plan = then(plan, [Action(_chord_gap(rest - hold), "key_up", (key,))])
         return plan
+
+
+def _wheel(turns: humanpath.scrolling.Notches, sideways: bool = False) -> Plan:
+    return [
+        Action(time, "scroll", (step, 0) if sideways else (0, step))
+        for time, step in turns
+    ]
 
 
 def _chord_gap(seconds: float) -> float:

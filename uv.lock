@@ -155,7 +155,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "humankeys", specifier = ">=0.1,<0.2" },
-    { name = "humanpath", specifier = ">=0.1,<0.2" },
+    { name = "humanpath", specifier = ">=0.2,<0.3" },
     { name = "pynput", marker = "extra == 'desktop'", specifier = ">=1.8" },
 ]
 provides-extras = ["desktop"]
@@ -178,11 +178,11 @@ wheels = [
 
 [[package]]
 name = "humanpath"
-version = "0.1.0"
+version = "0.2.0"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/db/dc/f909b7cae9d6f1027af64359c172952c32f44c3691ebde2cbcf773433bc5/humanpath-0.1.0.tar.gz", hash = "sha256:6c260b990bf8102c4f21831d1258158c0fef9a97fd098340e129b85681ce496e", size = 484498, upload-time = "2026-12-29T02:42:48.626Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/72/18/65372bcbee93b2a467f66a8a8f95d56f684811fab910c58a925c85d6d8a3/humanpath-0.2.0.tar.gz", hash = "sha256:616668846241527e7964d56c30b740c596f250b350844b057b2cf236ceaeef0c", size = 540509, upload-time = "2026-12-29T04:35:09.424Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/c1/88/a82dd90ac7020ffe09dfb775ab494a1c5b16afe471ebb86a6d10a0aa274b/humanpath-0.1.0-py3-none-any.whl", hash = "sha256:3f895238eaa69afc2c32365cfbc9551e7313a168779a9cf85aeaa11495ed4c59", size = 481283, upload-time = "2026-12-29T02:42:47.084Z" },
+    { url = "https://files.pythonhosted.org/packages/6f/b8/7ba917265998a9c3e10e1aee0c337e688bd9a32f5615f6780031e7ac150f/humanpath-0.2.0-py3-none-any.whl", hash = "sha256:f8890028ac1a60d22fb8d95b95910572280187d95e0002aa686f1879a4532f14", size = 534980, upload-time = "2026-12-29T04:35:07.892Z" },
 ]
 
 [[package]]
