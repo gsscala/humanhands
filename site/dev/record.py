@@ -19,9 +19,9 @@ from humanhands.devices import PlaywrightDevice
 
 SITE = Path(__file__).parents[1]
 WINDOWS = {"wide": (760, 450), "narrow": (340, 520)}
-PEOPLE = {21: 85, 5: 65, 8: 95, 11: 55, 3: 75}  # Seeds and typing speeds.
+PEOPLE = {21: 130, 1: 110, 8: 140, 11: 100, 3: 120}  # Seeds and typing speeds.
 TO = "Grandma Ruth"
-MESSAGE = "The sea is freezing, but we swam anyway. Back on Sunday!"
+MESSAGE = "The sea is freezing!"
 
 
 class Recorder(PlaywrightDevice):
@@ -76,9 +76,9 @@ def record(window, seed):
         steps = []
         for act in (
             lambda: me.click(to),
-            lambda: me.type(TO),
+            lambda: me.type(TO, wpm=PEOPLE[seed]),
             lambda: me.press("Tab"),
-            lambda: me.type(MESSAGE, typos=1),
+            lambda: me.type(MESSAGE, wpm=PEOPLE[seed], typos=5),
             lambda: me.drag(stamp, corner),
             lambda: me.click(friday),
             lambda: me.click(send),
@@ -94,7 +94,7 @@ def record(window, seed):
         browser.close()
     mistakes = sum(event[1:] == ["key_down", "Backspace"] for event in device.events)
     print(window, seed, f"{device.now() / 1000:.1f} s, {mistakes} times Backspace")
-    return {"wpm": person.typist.wpm, "steps": steps, "events": device.events}
+    return {"wpm": PEOPLE[seed], "steps": steps, "events": device.events}
 
 
 if __name__ == "__main__":
