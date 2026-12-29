@@ -18,7 +18,39 @@
         "repository": {
           "url": "https://github.com/gsscala/humanhands",
           "source": "github"
-        }
+        },
+        "packages": [
+          {
+            "registryType": "pypi",
+            "identifier": "humanhands",
+            "version": "0.0.0",
+            "runtimeHint": "uvx",
+            "runtimeArguments": [
+              {
+                "type": "named",
+                "name": "--python",
+                "value": "3.13"
+              },
+              {
+                "type": "named",
+                "name": "--with",
+                "value": "humanhands[mcp]"
+              }
+            ],
+            "packageArguments": [
+              {
+                "type": "named",
+                "name": "--cdp-url",
+                "description": "The Chrome to use. It has to be running with this debugging port.",
+                "default": "http://127.0.0.1:9222",
+                "format": "string"
+              }
+            ],
+            "transport": {
+              "type": "stdio"
+            }
+          }
+        ]
       }
     }
   ]

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.6
+
+- Apps that install servers from the MCP registry, such as VS Code, can install humanhands.
+  For them, the MCP server can also be started as `humanhands`.
+
 ## 0.4.5
 
 - `upload` works on the text or button that people see when an invisible file field lies over

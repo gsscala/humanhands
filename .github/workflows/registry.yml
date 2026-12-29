@@ -25,6 +25,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
       - run: jq '.entries[0].data' site/ai-catalog.json > server.json
+      - name: Wait until PyPI has it, because the registry looks there
+        run: |
+          url=https://pypi.org/pypi/humanhands/$(jq -r .version server.json)/json
+          for _ in $(seq 20); do curl -fsS -o /dev/null "$url" && exit; sleep 15; done
+          exit 1
       - name: Get the registry's tool
         run: |
           curl -fsSL -o publisher.tar.gz "$PUBLISHER"

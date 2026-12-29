@@ -1,6 +1,6 @@
 [project]
 name = "humanhands"
-version = "0.4.5"
+version = "0.4.6"
 description = "Give your AI agent human hands: an MCP server and Python library for state-of-the-art human-like mouse and keyboard control"
 readme = "README.md"
 license = "MIT AND CC-BY-4.0"
@@ -28,6 +28,7 @@ desktop = ["pynput>=1.8"]
 mcp = ["mcp>=2.4,<3; python_version >= '3.11'", "playwright>=1.50"]
 
 [project.scripts]
+humanhands = "humanhands.server:main"  # What apps start that use the MCP registry.
 humanhands-mcp = "humanhands.server:main"
 
 [[project.authors]]
