@@ -1,6 +1,6 @@
 [project]
 name = "humanhands"
-version = "0.4.2"
+version = "0.4.3"
 description = "Give your AI agent human hands: an MCP server and Python library for state-of-the-art human-like mouse and keyboard control"
 readme = "README.md"
 license = "MIT AND CC-BY-4.0"

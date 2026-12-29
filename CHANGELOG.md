@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.3
+
+- When the open menu of another dropdown is in the way, the error says so, and that Escape
+  usually closes it.
+
 ## 0.4.2
 
 - The pointer moves off a number field with the focus before the wheel turns. Chrome

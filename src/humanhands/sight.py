@@ -225,8 +225,12 @@ _LOOK = """(e, {limits, point, pointer, framed, anywhere}) => {
     const list = around.find(o => o.down && t && holds(o.p, t));
     if (list) out.aside = {over: cut(list.inside, limits),
       beyond: [0, center[1] - middle(list.inside)[1]]};
+    let menu_ = t;  // Name an open menu itself, because Escape closes it.
+    while (menu_ && !menu_.matches("[role=listbox], [role=menu]")) menu_ = up(menu_);
+    if (menu_ && holds(menu_, e)) menu_ = null;
     if (t && !holds(t, e)) while (up(t) && !holds(up(t), e)) t = up(t);
-    out.by = t ? describe(t) : "something";
+    out.by = menu_ ? `an open menu, ${describe(menu_)}. Escape usually closes it`
+      : t ? describe(t) : "something";
     const b = t && cut(edges(t.getBoundingClientRect()), view);
     out.wide = !!b && area(b) > .7 * area(view);
   }

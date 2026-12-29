@@ -6,6 +6,10 @@ would. The timing comes from recordings of real people, and it is the state of t
 [our benchmarks](#where-the-movements-come-from), it comes closer to real people than every
 other open-source tool.
 
+**It gets through reCAPTCHA.** Agents have used humanhands to fill in and send forms on three
+live sites protected by Google's reCAPTCHA. All three were accepted, and none showed a
+challenge.
+
 Watch it write a postcard on [humanhands.gsscala.com](https://humanhands.gsscala.com).
 
 ## Connect your agent

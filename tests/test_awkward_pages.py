@@ -738,6 +738,25 @@ case(
 )
 
 
+def close_the_menu(h, p):
+    with pytest.raises(ValueError, match="an open menu, .*Escape"):
+        h.click(p.locator("#b"))
+    h.press("Escape")
+    h.click(p.locator("#b"))
+
+
+case(
+    "menu of the dropdown above is open",
+    "<div id=w><div style='height:38px;width:300px;border:1px solid'>Yes</div>"
+    "<div id=m style='position:absolute;width:300px;background:#fff'>"
+    "<div role=listbox style='height:120px'><div role=option>Yes</div></div></div></div>"
+    f"<div style='margin-top:24px'>{B}</div>"
+    "<script>onkeydown=e=>{if(e.key==='Escape')m.remove()}</script>",
+    close_the_menu,
+    hit,
+)
+
+
 @pytest.fixture(scope="module")
 def browser():
     playwright = pytest.importorskip("playwright.sync_api")
