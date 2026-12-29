@@ -38,7 +38,7 @@ need [uv](https://docs.astral.sh/uv/) and Node.
 
    ```console
    claude mcp add chrome -- npx -y chrome-devtools-mcp@latest --browserUrl http://127.0.0.1:9222
-   claude mcp add humanhands -- uvx --from 'humanhands[mcp]' humanhands-mcp
+   claude mcp add humanhands -- uvx --from 'humanhands[mcp]@latest' humanhands-mcp
    ```
 
    In the settings of other agents:
@@ -52,7 +52,7 @@ need [uv](https://docs.astral.sh/uv/) and Node.
        },
        "humanhands": {
          "command": "uvx",
-         "args": ["--from", "humanhands[mcp]", "humanhands-mcp"]
+         "args": ["--from", "humanhands[mcp]@latest", "humanhands-mcp"]
        }
      }
    }
@@ -60,7 +60,8 @@ need [uv](https://docs.astral.sh/uv/) and Node.
 
    humanhands uses the Chrome you started, so there is no `playwright install` to run. The
    server needs Python 3.11 or later. If uv picks an older one, add `--python 3.13` after
-   `uvx`.
+   `uvx`. With `@latest`, you get new versions when the agent starts. Without it, uv keeps the
+   one it downloaded first.
 
 3. Optionally, add the skill that teaches your agent to use its hands well:
 
@@ -160,7 +161,8 @@ me.select(page.get_by_label("Country"), "New Zealand")
 me.upload(page.get_by_text("Attach your CV"), "cv.pdf")
 ```
 
-`fill` replaces what is in the field. `select` works with `<select>` and with dropdowns that
+`fill` replaces what is in the field. A line break or tab in the text stays in the field,
+and doesn't send the form or go to the next field. `select` works with `<select>` and with dropdowns that
 a page builds itself, if their options have the ARIA role `option`. In a `<select>`, it
 finds the option with the keyboard; on a Mac, Playwright sets it. For `upload`, pass the
 button that opens the file chooser. The chooser itself never appears.

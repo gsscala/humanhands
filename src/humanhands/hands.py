@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import math
 import random
+import re
 from contextlib import suppress
 from typing import Any
 
@@ -26,11 +27,13 @@ _STILL = 1.0  # Pixels that something may move meanwhile.
 _POLL = 0.05
 _PATIENCE = 2.0  # Seconds for something to appear, be uncovered, or be enabled.
 _EDGE = 1.0  # Pixels. Browsers round positions, so the last one is uncertain.
+_ROOM = 60.0  # Pixels of the window that are enough to click something in.
+_FAR = 8000.0  # Pixels at which people stop turning the wheel.
 _CAREFUL = 12  # Of how many movements the straightest is used within menus.
 _CORNER = (24.0, 8.0)  # How large the place is where the way to a menu entry turns.
 _BEFORE_TYPING = (0.1, 0.35)  # Seconds from having selected the old text.
 _FOCUS_WITHIN = 1.0
-_BESIDE_SIZE = (12.0, 12.0)  # How exactly to go beside a number field.
+_BESIDE_SIZE = (12.0, 12.0)  # How exactly to go beside something.
 
 # The field that a label or a wrapper stands for.
 _FIELD = """e => {
@@ -125,6 +128,77 @@ _BESIDE = """(field, [x, y, down]) => {
 }"""
 
 
+# Where to turn the wheel so that it scrolls what an element is in, rather than another
+# list, an iframe, or a map that the pointer is over. Null if the pointer can stay.
+#   avoid  whether to leave what is under the pointer in any case, as nothing scrolled
+_GROUND = """(e, {pointer, area: [left, top, right, bottom], sideways, avoid}) => {
+  const up = n => n.assignedSlot ?? n.parentElement ?? n.getRootNode().host;
+  const holds = (a, n) => { for (; n; n = up(n)) if (n === a) return true; return false; };
+  const at = ([x, y]) => {
+    let found = document.elementFromPoint(x, y);
+    for (let inner; (inner = found?.shadowRoot?.elementFromPoint(x, y)) && inner !== found;)
+      found = inner;
+    return found;
+  };
+  const takes = n => {
+    for (; n && n !== document.body && n !== document.documentElement; n = up(n)) {
+      if (n.tagName === "IFRAME") return true;
+      if (holds(n, e)) return false;
+      const style = getComputedStyle(n);
+      if (sideways ? n.scrollWidth > n.clientWidth + 1 && /auto|scroll/.test(style.overflowX)
+          : n.scrollHeight > n.clientHeight + 1 && /auto|scroll/.test(style.overflowY))
+        return true;
+    }
+    return false;
+  };
+  const under = at(pointer);
+  if (!under || (!avoid && !takes(under))) return null;
+  let whole = under;
+  while (up(whole) && !holds(up(whole), e)) whole = up(whole);
+  const line = (from, to) => [6, ...[.1, .2, .3, .4, .5, .6, .7, .8, .9].map(
+    share => share * (to - from)), to - from - 6].map(length => from + length);
+  const far = ([x, y]) => Math.hypot(x - pointer[0], y - pointer[1]);
+  const places = line(left, right).flatMap(x => line(top, bottom).map(y => [x, y]))
+    .sort((a, b) => far(a) - far(b));
+  // Better where nothing that takes the wheel is about to slide under the pointer.
+  const lane = ([x, y]) => sideways ? line(left, right).map(x => [x, y])
+    : line(top, bottom).map(y => [x, y]);
+  for (const leave of [whole, under]) {
+    const lets = found => !holds(leave, found) && !takes(found) &&
+      !(found.tagName === "INPUT" && found.type === "number");
+    // With some room, as nobody hits a point exactly.
+    const free = ([x, y]) => at([x, y]) && [[0, 0], [-8, 0], [8, 0], [0, -8], [0, 8]]
+      .map(([across, down]) => at([x + across, y + down])).every(n => !n || lets(n));
+    const fine = places.filter(free);
+    if (fine.length) return fine.find(place => lane(place).every(free)) ?? fine[0];
+  }
+  return null;
+}"""
+
+# The key that brings a position closer, if keys scroll the page and do nothing else.
+_SCROLL_KEY = """([y, stuck]) => {
+  const focus = document.activeElement;
+  if (focus && !["BODY", "HTML", "A", "BUTTON"].includes(focus.tagName)) return null;
+  if (stuck) return y > 0 ? "PageDown" : "PageUp";
+  const root = document.scrollingElement ?? document.documentElement;
+  const rest = y > 0 ? root.scrollHeight - root.scrollTop - y : root.scrollTop + y;
+  if (rest > Math.abs(y) / 4) return null;
+  return y > 0 ? "End" : "Home";
+}"""
+
+_IS_LOCKED = """() => Math.max(document.documentElement.scrollHeight,
+  document.body.scrollHeight) > innerHeight + 1 &&
+  [document.documentElement, document.body].some(e => {
+    const {overflowY, position} = getComputedStyle(e);
+    return ["hidden", "clip"].includes(overflowY) || position === "fixed";
+  })"""
+
+# What a field takes other than text.
+_KIND = """e => e.tagName === "SELECT" ? "select" : e.tagName !== "INPUT" ? "" :
+  ["checkbox", "radio"].includes(e.type) ? "click" : e.type"""
+_NUMBER_TEXT = re.compile(r"[-+]?[\d.,\s]*\d[.,]?([eE][-+]?\d+)?")
+
+
 class Hands:
     def __init__(
         self, performer: Performer, person: Person, rng: random.Random
@@ -134,7 +208,8 @@ class Hands:
         self.planner = Planner(person, rng)
         self.rng = rng
         self._sight = Sight(performer)
-        self._hovered: Any = None  # What we last moved to without clicking.
+        self._turns_down = False  # To go sideways.
+        self._hovered: list[Any] = []  # What we moved to since the last click.
 
     async def move(self, target: Any, size: Size | None = None) -> None:
         _check_size([target], size)
@@ -142,7 +217,7 @@ class Hands:
             await self._reach(target, size)
         else:
             await self._approach(target)
-            self._hovered = target
+            self._hovered.append(target)
 
     async def click(
         self,
@@ -195,8 +270,9 @@ class Hands:
         """Move off a number field that the wheel would change instead of scrolling."""
         call = self.performer.call
         page = getattr(self._device, "page", None)  # The desktop has none.
-        for frame in getattr(page, "frames", ()):
-            place = None
+        frame = getattr(page, "main_frame", None)
+        while frame:  # Only where the focus is. Others may never load, and never reply.
+            place = inside = None
             with suppress(Exception):  # Frames can go away at any time.
                 field = (await call(frame.evaluate_handle, _NUMBER)).as_element()
                 box = await call(field.bounding_box) if field else None
@@ -204,6 +280,9 @@ class Hands:
                     x, y = self._device.position()
                     pointer = [x - box["x"], y - box["y"], notches > 0]
                     place = await call(field.evaluate, _BESIDE, pointer)
+                focus = await call(frame.evaluate_handle, "document.activeElement")
+                if focused := focus.as_element():
+                    inside = await call(focused.content_frame)
             if place == "nowhere":
                 raise ValueError(
                     "Scrolling here would change the number in the field that has the "
@@ -213,6 +292,7 @@ class Hands:
                 await self._reach(
                     (box["x"] + place[0], box["y"] + place[1]), _BESIDE_SIZE
                 )
+            frame = inside
 
     async def type(self, text: str, wpm: float | None, typos: float) -> None:
         plan = self.planner.type(text, wpm=wpm, typos=typos)
@@ -235,11 +315,17 @@ class Hands:
         call = self.performer.call
         field = await call(target.evaluate_handle, _FIELD)
         target = field.as_element() or target
+        kind = await call(target.evaluate, _KIND)
+        if kind in ("select", "click"):  # A click could already change it.
+            raise ValueError(f"{target!r} takes no text. Use {kind} for it.")
+        if kind == "number" and text and not _NUMBER_TEXT.fullmatch(text.strip()):
+            raise ValueError(f"{target!r} only takes a number, not {text!r}.")
         for _ in range(2):
             handle = await self.click_field(target)
             focus = await self._wait_for_focus(target, handle)
             if focus["line"]:
-                text = text.replace("\n", " ")  # Enter would send the form.
+                # Enter would send the form, and Tab would leave the field.
+                text = text.replace("\n", " ").replace("\t", " ")
             arrived = await call(handle.evaluate_handle, _WATCH_KEYS)
             await self._replace_text(text, wpm, typos, empty=focus["empty"])
             if await call(arrived.evaluate, "arrived => arrived.stop()"):
@@ -276,7 +362,7 @@ class Hands:
             handle = await self._approach(target, enabled=True, rest=rest)
             plan = [action._replace(time=action.time - rest) for action in plan]
         await self.performer.perform(plan, brisk=count > 1)
-        self._hovered = None
+        self._hovered.clear()
         return handle
 
     async def _wait_for_focus(self, target: Any, handle: Any) -> dict[str, Any]:
@@ -325,7 +411,7 @@ class Hands:
         """
         restless = False
         for attempt in range(_TRIES):
-            if attempt and self._hovered is not None:
+            if self._hovered:  # It can also have closed since then.
                 await self._open_again(elements[0])
             look = (await self.bring_into_view(*elements, enabled=enabled))[0]
             if look.via:
@@ -356,11 +442,23 @@ class Hands:
         return now, True
 
     async def _open_again(self, entry: Any) -> None:
-        """A menu closes if the pointer leaves it, so go back to what opened it."""
-        gone = hasattr(entry, "count") and not await self.performer.call(entry.count)
-        if gone or (await self._sight.look(entry)).state == "unseen":
-            opener, self._hovered = self._hovered, None
+        """A menu closes if the pointer leaves it, so go back to what opened it.
+
+        That can be in a menu itself, which closed as well.
+        """
+        if await self._is_there(entry):
+            return
+        openers, self._hovered = self._hovered, []
+        for first in reversed(range(len(openers))):
+            if first == 0 or await self._is_there(openers[first]):
+                break
+        for opener in openers[first:]:
             await self.move(opener)
+
+    async def _is_there(self, element: Any) -> bool:
+        if hasattr(element, "count") and not await self.performer.call(element.count):
+            return False
+        return (await self._sight.look(element)).state != "unseen"
 
     async def bring_into_view(
         self, *elements: Any, enabled: bool = False
@@ -371,6 +469,7 @@ class Hands:
         is dropped, which pages often cover.
         """
         waited, stuck, scrolls = 0.0, 0, 0
+        self._turns_down = left = fixed = False
         while True:
             looks = [
                 await self._sight.look(element, self._device.position())
@@ -389,6 +488,18 @@ class Hands:
                     return looks
                 hidden = [(elements[0], looks[0])]
             element, look = hidden[0]
+            if look.hovered and not left and waited > 0:  # Menus close behind us.
+                left = True
+                window = (0, 0, *await self.performer.viewport())
+                await self._find_ground(look, window, sideways=False, stuck=1)
+            if look.state == "clipped" and look.place and not fixed:
+                await self._scroll_inside(look, 0)
+                await self._settle(element)
+                scrolls += 1
+                now = (await self._sight.look(element)).beyond
+                moved = math.dist(look.beyond, now) > _STILL
+                fixed = not moved or scrolls >= _SCROLLS
+                continue
             aside = look.state == "covered" and not look.wide and waited > _PATIENCE / 5
             if look.state in ("scroll", "page") or (aside and scrolls < _SCROLLS / 2):
                 if stuck >= _STUCK or scrolls >= _SCROLLS:
@@ -397,9 +508,11 @@ class Hands:
                 else:
                     before = look.center
                     if look.state == "scroll" or look.aside:
-                        await self._scroll_inside(look, 1 + stuck)
+                        await self._scroll_inside(look, stuck)
+                    elif aside and await self._scroll_clear(look, stuck):
+                        pass
                     elif not await self._scroll_page(
-                        [look] if look.inner else looks, 1 + stuck
+                        [look] if look.inner else looks, stuck
                     ):
                         break
                     after = await self._settle(element)
@@ -412,7 +525,15 @@ class Hands:
             waited += 2 * _POLL
         names = " and ".join(map(repr, elements))
         together = " together" if len(elements) > 1 else ""
-        raise ValueError(f"{names} could not be scrolled into view{together}.")
+        page = getattr(self._device, "page", None)
+        reason = ""
+        with suppress(Exception):
+            if await self.performer.call(page.evaluate, _IS_LOCKED):
+                reason = (
+                    " The page is kept from scrolling, as it is while a dialog, menu, or "
+                    "cookie banner is open. Answer that first."
+                )
+        raise ValueError(f"{names} could not be scrolled into view{together}.{reason}")
 
     async def look(self, element: Any) -> Look:
         return await self._sight.look(element)
@@ -431,31 +552,86 @@ class Hands:
             last = now
         return now
 
-    async def _scroll_inside(self, look: Look, effort: int) -> None:
+    async def _find_ground(
+        self, look: Look, area: Any, *, sideways: bool, stuck: int
+    ) -> None:
+        """Go where the wheel scrolls what this is in, if it does not do so here."""
+        call = self.performer.call
+        place = None
+        with suppress(Exception):  # Without it, the wheel is turned where we are.
+            outer = await self._sight.outermost(look.handle)
+            place = await call(
+                outer.evaluate,
+                _GROUND,
+                {
+                    "pointer": self._device.position(),
+                    "area": area,
+                    "sideways": sideways,
+                    "avoid": stuck > 0,
+                },
+            )
+        if place:
+            await self._reach(tuple(place), _BESIDE_SIZE)
+
+    async def _scroll_inside(self, look: Look, stuck: int) -> None:
         """Turn the wheel over the list, panel, or iframe that something is in."""
+        effort = 1 + stuck
         (x, y), (width, height) = look.place
         at_x, at_y = self._device.position()
         if abs(at_x - x) >= width / 2 or abs(at_y - y) >= height / 2:
             await self._reach(*_aim(look))
         across, down = look.beyond
+        if look.top:
+            area = x - width / 2, y - height / 2, x + width / 2, y + height / 2
+            await self._find_ground(look, area, sideways=not down, stuck=stuck)
         if down:
             await self.scroll(_notches(effort * down))
         if across:
             await self.scroll(_notches(effort * across), sideways=True)
 
-    async def _scroll_page(self, looks: list[Look], effort: int) -> bool:
+    async def _scroll_clear(self, look: Look, stuck: int) -> bool:
+        """Scroll something to the larger part of the window that a banner leaves."""
+        if not look.cover:
+            return False
+        _, height = await self.performer.viewport()
+        _, top, _, bottom = look.cover
+        middle = top / 2 if top > height - bottom else (bottom + height) / 2
+        if max(top, height - bottom) < _ROOM:
+            return False
+        effort = 1 + stuck
+        await self.scroll(_notches(effort * (look.center[1] - middle)))
+        return True
+
+    async def _scroll_page(self, looks: list[Look], stuck: int) -> bool:
         """Scroll towards showing all of these, unless they are too far apart."""
+        effort = 1 + stuck
+        if stuck:  # Some pages go sideways when the wheel turns down.
+            self._turns_down = not self._turns_down
+            effort = stuck
         width, height = await self.performer.viewport()
         across = [look.center[0] for look in looks]
         down = [look.center[1] for look in looks]
         if max(down) - min(down) > height or max(across) - min(across) > width:
             return False
         sideways = min(across) < 0 or max(across) > width
+        await self._find_ground(
+            looks[0], (0, 0, width, height), sideways=sideways, stuck=stuck
+        )
+        page = getattr(self._device, "page", None)
+        # The keyboard is quicker for a long way, and works if something that fills the
+        # window takes the wheel.
+        far = min(down) < -_FAR or max(down) > height + _FAR
+        keys = hasattr(page, "evaluate") and not sideways
+        if keys and (stuck > 1 or (far and not stuck)):
+            place = down[0], stuck > 1
+            if key := await self.performer.call(page.evaluate, _SCROLL_KEY, place):
+                await self.press(key)
+                return True
         if not sideways or min(down) < 0 or max(down) > height:
             await self.scroll(_notches(effort * self._beyond(down, height)))
         if sideways:
             beyond = self._beyond(across, width)
-            await self.scroll(_notches(effort * beyond), sideways=True)
+            await self.scroll(_notches(effort * beyond), sideways=not self._turns_down)
         return True
 
     def _beyond(self, positions: list[float], length: float) -> float:
@@ -486,11 +662,17 @@ def _aim(look: Look) -> tuple[Point, Size]:
 
 
 def _problem(look: Look) -> str:
+    if look.ignores:
+        if look.disabled:
+            return "is disabled."
+        return "takes no clicks now. The page made it inert, such as while it is busy."
     if look.state == "covered":
         return f"is covered by {look.by}."
     if look.state == "clipped":
         return f"is in a part of {look.by} that is not shown."
-    return "is not visible." if look.state == "unseen" else "is disabled."
+    if look.state == "unseen":
+        return f"is in {look.by}." if look.by else "is not visible."
+    return "is disabled."
 
 
 def _without_edge(size: tuple[float, float]) -> Size:

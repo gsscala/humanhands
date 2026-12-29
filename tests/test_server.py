@@ -57,6 +57,12 @@ def with_agent(tmp_path, test, **options):
 
     async def serve(reader, writer):
         path = (await reader.readuntil(b"\r\n\r\n")).split()[1].decode()
+        if path == "/never":
+            await reader.read()  # Until the browser gives up.
+            writer.close()
+            return
+        if path == "/slow":
+            await asyncio.sleep(1)
         body = (PAGE if path == "/" else "<p>Next page").encode()
         head = "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nConnection: close\r\n"
         writer.write(f"{head}Content-Length: {len(body)}\r\n\r\n".encode() + body)
@@ -382,5 +388,86 @@ def test_acts_in_the_tab_in_front(tmp_path):
             assert await agent.page.evaluate("scrollY") > 0
             await agent.page.evaluate("scrollTo(0, 0)")
             await other.close()
+
+    with_agent(tmp_path, test)
+
+
+def test_explains_what_is_no_selector(tmp_path):
+    async def test(agent):
+        for target, hint in {
+            "uid=1_23": "uids of a snapshot",
+            "getByRole('button')": "instead of a call",
+            "": "is not a selector",
+        }.items():
+            assert hint in await agent("click", target=target)
+
+    with_agent(tmp_path, test)
+
+
+def test_tells_what_a_field_made_of_the_text(tmp_path):
+    async def test(agent):
+        assert await agent("fill", target="#name", text="Ada") == "Filled in."
+        await agent.page.evaluate("document.querySelector('#name').maxLength = 5")
+        said = await agent("fill", target="#name", text="Ada Lovelace")
+        assert "now contains 'Ada L'" in said
+        await agent.page.evaluate("document.querySelector('#name').type = 'password'")
+        said = await agent("fill", target="#name", text="secret")
+        assert "5 characters, not 6" in said
+        assert "secre" not in said
+
+    with_agent(tmp_path, test)
+
+
+def test_says_when_the_page_changed_meanwhile(tmp_path):
+    async def test(agent):
+        await agent.page.evaluate("setTimeout(() => location.reload(), 900)")
+        said = await agent("fill", target="#name", text="A long text " * 9)
+        assert "The page changed before this was done" in said
+
+    with_agent(tmp_path, test, speed=2)
+
+
+def test_tells_that_a_link_never_answers(tmp_path, monkeypatch):
+    monkeypatch.setenv(server._NO_WAITING, "1")
+    monkeypatch.setattr(server, "_FIND_WITHIN", 1)
+
+    async def test(agent):
+        link = "document.querySelector('a').href = '/never'"
+        await agent.page.evaluate(link)
+        assert await agent("click", target="text=Next") == "Clicked."
+        assert "not answered" in await agent("fill", target="#name", text="Ada")
+        await agent.page.goto(agent.url)
+        assert await agent("fill", target="#name", text="Ada") == "Filled in."
+
+    with_agent(tmp_path, test)
+
+
+def test_waits_for_the_page_that_a_click_asked_for(tmp_path, monkeypatch):
+    monkeypatch.setenv(server._NO_WAITING, "1")
+
+    async def test(agent):
+        await agent.page.evaluate("document.querySelector('a').href = '/slow'")
+        await agent("click", target="text=Next")
+        assert await agent("click", target="p") == "Clicked."
+        assert await agent.page.locator("p").inner_text() == "Next page"
+
+    with_agent(tmp_path, test)
+
+
+def test_says_when_chrome_keeps_the_input(tmp_path):
+    async def test(agent):
+        await agent.page.evaluate("document.querySelector('a').href = 'tel:123'")
+        assert await agent("click", target="text=Next") == "Clicked."
+        await asyncio.sleep(0.5)
+        if await agent("click", target="#name") == "Clicked.":
+            pytest.skip("this browser does not ask")
+        for tool, arguments in (
+            ("fill", {"target": "#name", "text": "Ada"}),
+            ("move", {"target": "#name"}),
+        ):
+            assert "did not notice" in await agent(tool, **arguments)
+        await agent.page.goto("about:blank")  # A reload would not close the question.
+        await agent.page.goto(agent.url)
+        assert await agent("fill", target="#name", text="Ada") == "Filled in."
 
     with_agent(tmp_path, test)

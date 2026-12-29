@@ -27,7 +27,10 @@ acts. Reading the page and opening addresses is up to Playwright or another brow
   however the page shows dates.
 - If a reply says that several elements match, append ` >> nth=0`, ` >> nth=1`, and so on.
 - If a reply says that something is covered, look at the page and close what is in the way,
-  such as a cookie banner. If it is an open menu, `press` Escape.
+  such as a cookie banner. If it is an open menu or a list of suggestions,
+  `press` Escape, or Tab if that leaves it open.
+- If a reply says that a field now contains something else than you typed, the page cut or
+  changed it. Check whether that is what you want.
 - If a reply says that a dialog opened, answer it with the other tool, then call `wait`.
 - If an action is still going on, call `wait`. Don't repeat it.
 - Open addresses with the other tool. Don't click or type with it, because the pointer would

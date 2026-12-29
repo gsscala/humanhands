@@ -98,6 +98,7 @@ async def show(performer: Performer, page: Any) -> None:
     await performer.call(page.add_init_script, _SCRIPT)
     await performer.call(page.evaluate, _SCRIPT)
     for frame in page.frames:
-        if frame is not page.main_frame:
+        # Those without an address are not loaded yet, and would not reply until then.
+        if frame is not page.main_frame and frame.url:
             with suppress(Exception):  # It may be gone by now, as advertisements are.
                 await performer.call(frame.evaluate, _SCRIPT)

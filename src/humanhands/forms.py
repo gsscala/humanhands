@@ -48,6 +48,12 @@ _READ_SELECT = """e => {
     mac: navigator.platform.startsWith("Mac"),
   };
 }"""
+_SELECT_INSIDE = """e => {  // Of a label or a wrapper.
+  if (e.tagName === "SELECT") return null;
+  const inside = e.control ? [e.control] : e.querySelectorAll("select");
+  return inside.length === 1 && inside[0].tagName === "SELECT" &&
+    inside[0].getClientRects().length ? inside[0] : null;
+}"""
 _WATCH_SELECT = """e => {
   const seen = {index: null};
   e.addEventListener("input", () => { seen.index = e.selectedIndex; },
@@ -64,7 +70,24 @@ _LIST_ID = """e => {
   const box = e.closest(query) ?? e.querySelector(query);
   return box && (box.getAttribute(names[0]) || box.getAttribute(names[1]));
 }"""
-_TAKES_TEXT = "e => e.tagName === 'INPUT' && !e.readOnly"
+# Some dropdowns are menus.
+_ENTRIES = """:is([role=option], [role=menuitem], [role=menuitemradio])\
+:not(nav *, header *, [role=navigation] *, [role=menubar] *, select *)"""
+_READ_ENTRIES = """entries => entries.map(entry => {
+  if (!entry.getClientRects().length) return null;
+  const parts = [];
+  const read = node => {  // Web components show what is elsewhere in the document.
+    if (node.nodeType === Node.TEXT_NODE) parts.push(node.data);
+    if (node.nodeType !== Node.ELEMENT_NODE || node.matches("style, script")) return;
+    const slotted = node.tagName === "SLOT" ? node.assignedNodes() : [];
+    (slotted.length ? slotted : (node.shadowRoot ?? node).childNodes).forEach(read);
+  };
+  read(entry);
+  return parts.filter(part => part.trim());
+})"""
+_NAMED = 20  # Options that a message tells.
+_TAKES_TEXT = """e => e.tagName === "INPUT" && !e.readOnly &&
+  !(e.ariaReadOnly === "true" || e.inputMode === "none")"""
 _LIST_AROUND = """e => {
   for (let p = e.parentElement; p && p !== document.body; p = p.parentElement)
     if (p.scrollHeight > p.clientHeight + 1 &&
@@ -111,23 +134,35 @@ async def fill(
     await hands.fill(target, text, size, wpm, typos)
 
 
+async def _set(hands: Hands, target: Any, text: str) -> None:
+    """Give a field its exact value, and notice if it does not take it."""
+    call = hands.performer.call
+    if await call(target.input_value) != text:
+        await call(target.fill, text)
+        now = await call(target.input_value)
+        same = now.lower() == text.lower()  # Colors are made lowercase.
+        with suppress(ValueError):
+            same = same or float(now) == float(text)
+        if not same:
+            raise ValueError(f"{target!r} does not take {text!r}. It has {now!r} now.")
+
+
 async def _fill_parts(
     hands: Hands, target: Any, text: str, field: dict[str, Any], wpm: float | None
 ) -> None:
     """Fill in a date or time, whose parts are in the order that the user is used to."""
-    call = hands.performer.call
     look = (await hands.bring_into_view(target, enabled=True))[0]
     (x, y), (width, height) = look.place
     if field["type"] == "color":
         await hands.move(target)  # A click would open a window of the system.
-        await call(target.fill, text)
+        await _set(hands, target, text)
         return
     if field["type"] == "range":
         share = (float(text) - field["min"]) / ((field["max"] - field["min"]) or 1)
         thumb = min(height, width / 2)
         x += (min(max(share, 0), 1) - 0.5) * (width - thumb)
         await hands.click((x, y), (4, height / 2))
-        await call(target.fill, text)  # Pixels are not that exact.
+        await _set(hands, target, text)  # Pixels are not that exact.
         return
     # The first part is on the left. On the right is what opens a calendar.
     await hands.click((x - width / 4, y), (width / 2, height))
@@ -136,8 +171,7 @@ async def _fill_parts(
         for _ in range(_PARTS - 1):
             await hands.press("ArrowLeft")
         await hands.type(keys, wpm, 0)
-    if await call(target.input_value) != text:
-        await call(target.fill, text)
+    await _set(hands, target, text)
 
 
 def _keys(text: str, field: dict[str, Any]) -> str:
@@ -162,6 +196,8 @@ async def select(hands: Hands, target: Any, option: str) -> None:
     call = hands.performer.call
     if hasattr(target, "element_handle"):  # A locator could match others later.
         target = await call(target.element_handle)
+    inside = await call(target.evaluate_handle, _SELECT_INSIDE)
+    target = inside.as_element() or target
     state = await call(target.evaluate, _READ_SELECT)
     if state is None:
         await _select_custom(hands, target, option)
@@ -169,6 +205,11 @@ async def select(hands: Hands, target: Any, option: str) -> None:
     index = _find(state, option)
     if state["disabled"] or not state["enabled"][index]:
         raise ValueError(f"{option!r} is disabled.")
+    if (await hands.look(target)).state == "unseen":
+        raise ValueError(
+            f"The page hides the <select> with {option!r} and shows something else in "
+            "its place. Use select or click on what people see."
+        )
     if state["open"]:
         element = await call(target.evaluate_handle, "(e, i) => e.options[i]", index)
         await _click_option(hands, element.as_element())
@@ -181,6 +222,7 @@ async def upload(hands: Hands, target: Any, files: tuple[Any, ...]) -> None:
     page = _page(hands, "upload")
     if not files:
         raise TypeError("Which files? None were given.")
+    files = tuple(os.path.expanduser(file) for file in files)
     for file in files:
         if not os.path.isfile(file):
             raise FileNotFoundError(f"There is no file {os.fspath(file)!r}.")
@@ -191,7 +233,15 @@ async def upload(hands: Hands, target: Any, files: tuple[Any, ...]) -> None:
 
     page.on("filechooser", note)  # While somebody listens, no window opens.
     try:
-        await hands.click(target)
+        try:
+            await hands.click(target)
+        except ValueError as error:
+            if not await _is_hidden_file_field(hands, target):
+                raise
+            raise ValueError(
+                f"{target!r} is a file field that the page hides. Use the button or "
+                "area that people click to choose a file."
+            ) from error
         for _ in range(round(_OPENS_WITHIN / _POLL)):
             if choosers:
                 break
@@ -202,6 +252,12 @@ async def upload(hands: Hands, target: Any, files: tuple[Any, ...]) -> None:
         await hands.performer.call(choosers[0].set_files, list(files))
     finally:
         page.remove_listener("filechooser", note)
+
+
+async def _is_hidden_file_field(hands: Hands, target: Any) -> bool:
+    if (await hands.look(target)).state != "unseen":
+        return False
+    return await hands.performer.call(target.evaluate, "e => e.type === 'file'")
 
 
 def route(
@@ -249,6 +305,9 @@ def _find(state: dict[str, Any], option: str) -> int:
         ]
         if matches:
             return next((i for i in matches if state["enabled"][i]), matches[0])
+    lowercase = [label.lower() for label in state["labels"]]
+    if lowercase.count(wanted.lower()) == 1:
+        return lowercase.index(wanted.lower())
     raise ValueError(f"There is no option {option!r}, only {state['labels']}.")
 
 
@@ -307,28 +366,71 @@ async def _select_custom(hands: Hands, target: Any, option: str) -> None:
             else:
                 lists.insert(0, _List(own, _by_role))
         for place in lists:
-            found = place.find(option)
-            if await call(found.count):
+            if found := await _shown(hands, place.find(option)):
                 await hands.pause(*_LOOK)
                 await _click_option(hands, found)
                 return
         if attempt * _POLL >= _NAMED_LIST_FIRST and not searched:
             searched = True
+            found, _ = await _closest(hands, lists, option)
+            if found:
+                await _click_option(hands, found)
+                return
             if await call(target.evaluate, _TAKES_TEXT):
                 await hands.fill(target, option, None, None, 0)  # It is a search.
             elif found := await _scroll_to_option(hands, lists, option):
                 await _click_option(hands, found)
                 return
         await hands.performer.wait(_POLL)
-    raise ValueError(f"Clicking {target!r} showed no option {option!r}.")
+    found, names = await _closest(hands, lists, option)
+    if found:  # The search brought it.
+        await _click_option(hands, found)
+        return
+    others = f" It showed {names[:_NAMED]}." if names else ""
+    raise ValueError(f"Clicking {target!r} showed no option {option!r}.{others}")
+
+
+async def _shown(hands: Hands, options: Any) -> Any:
+    """The one that people can see or scroll to. Others are for screen readers."""
+    for i in reversed(range(min(await hands.performer.call(options.count), _NAMED))):
+        option = options.nth(i)
+        look = await hands.look(option)
+        if look.state == "unseen" or (look.state == "clipped" and not look.place):
+            continue
+        # Those of a <select> have the same role, and the page made its own list for it.
+        if not await hands.performer.call(
+            option.evaluate, "e => !!e.closest('select')"
+        ):
+            return option
+    return None
+
+
+async def _closest(
+    hands: Hands, lists: list[_List], option: str
+) -> tuple[Any, list[str]]:
+    """An option that is called so apart from case or a description, and all names."""
+    wanted = " ".join(option.split()).lower()
+    for place in lists:
+        entries = place.place.locator(f"{_ENTRIES} >> visible=true")
+        texts = await hands.performer.call(entries.evaluate_all, _READ_ENTRIES)
+        lines = [[" ".join(line.split()) for line in text or []] for text in texts]
+        for name in ("".join, " ".join, lambda text: text[0] if text else ""):
+            fitting = [
+                i for i, text in enumerate(lines) if name(text).lower() == wanted
+            ]
+            if len(fitting) == 1:
+                return entries.nth(fitting[0]), []
+        if names := [" ".join(text) for text in lines if text]:
+            return None, names
+    return None, []
 
 
 def _by_role(place: Any, option: str) -> Any:
-    return place.get_by_role("option", name=option, exact=True).first
+    return place.get_by_role("option", name=option, exact=True)
 
 
 def _by_text(place: Any, option: str) -> Any:
-    return place.get_by_text(option, exact=True).last
+    return place.get_by_text(option, exact=True)
 
 
 @dataclass
@@ -359,7 +461,7 @@ async def _scroll_to_option(hands: Hands, lists: list[_List], option: str) -> An
             if area is None:
                 continue
         await hands.move(area)
-        wanted = place.find(option)
+        wanted = place.find(option).first
         for direction in (1, -1):
             before = None
             while (now := await call(area.evaluate, _SHOWN)) != before:

@@ -1,5 +1,42 @@
 # Changelog
 
+## 0.4.4
+
+- `click`, `fill`, and the others move the pointer off a map, a list, or an iframe that takes
+  the wheel before they scroll the page. They used to fail with "could not be scrolled into
+  view" whenever the pointer was over one.
+- A tab in the text of `fill` stays in the field. It used to put the rest of the text into
+  the next field.
+- Scrolling no longer hangs on pages with an iframe that never loads.
+- The tool `fill` tells what the field contains if the page cut or changed the text. `fill`
+  raises `ValueError` for text in a number field, and for dates that don't exist.
+- `select` ignores case and descriptions if no option has exactly that name, works in menus,
+  labels, and wrappers, and lists the options if none fits.
+- `select` reads the options of web components, such as SmartRecruiters' pickers for cities
+  and phone codes.
+- `select` passes over options that only exist for screen readers, as with Select2, and says
+  when the page hides the `<select>`.
+- Far down a long page, End and Home are used instead of minutes of turning the wheel. The
+  keyboard also gets past a map that fills the window.
+- What is below a large banner is scrolled to the part of the window that is free.
+- Links that are cut off can be clicked where they show, and fields that a dropdown keeps
+  off the page where people click.
+- The pointer leaves a menu that opens on hover if it covers what comes next.
+- Lists that a page scrolls by script, as with perfect-scrollbar, are scrolled as well.
+- Menus in menus are opened again if they closed since the last action.
+- Pages with captchas and other iframes no longer make every action of the MCP server time
+  out now and then, and it says when a page does not answer.
+- The MCP server says so when Chrome asks whether to open another app, such as after a click
+  on a phone number. It reported success while nothing reached the page.
+- Errors tell when a dialog keeps the page from scrolling, when suggestions are in the way,
+  and when something is in a closed `<details>`.
+- Pages that go sideways when the wheel turns down, and elements placed by a parent with
+  `translate`, `filter`, or `overflow-x: clip` can be used.
+- Better errors for inert elements, hidden file fields and `<select>`s, wrong selectors, and
+  pages that change in the middle of an action.
+- Shortcuts can be written with spaces, such as `Ctrl + A`, and `ContextMenu` is a key.
+- `upload` takes paths that start with `~`.
+
 ## 0.4.3
 
 - When the open menu of another dropdown is in the way, the error says so, and that Escape

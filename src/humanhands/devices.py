@@ -98,6 +98,8 @@ class Desktop:
         } | {f"F{n}": getattr(keyboard.Key, f"f{n}") for n in range(1, 13)}
         if insert := getattr(keyboard.Key, "insert", None):  # Macs have none.
             self._keys["Insert"] = insert
+        if menu := getattr(keyboard.Key, "menu", None):  # Nor this one.
+            self._keys["ContextMenu"] = menu
         if keyboard.Controller.__module__.endswith("_xorg"):
             self._keys |= _x11_keys(keyboard.KeyCode)
 

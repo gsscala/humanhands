@@ -25,7 +25,13 @@ _NOWHERE: Box = (0.0, 0.0, -1.0, -1.0)
 _LOOK = """(e, {limits, point, pointer, framed, anywhere}) => {
   const doc = e.ownerDocument, win = doc.defaultView;
   if (!e.isConnected || !win) return {state: "unseen"};
-  const up = n => n.assignedSlot ?? n.parentElement ?? n.getRootNode?.().host;
+  // A form has its fields as properties, so one named "children" hides the real ones.
+  const own = (type, name) => {
+    const {get} = Object.getOwnPropertyDescriptor(win[type].prototype, name);
+    return n => get.call(n);
+  };
+  const [parent, children] = [own("Node", "parentElement"), own("Element", "children")];
+  const up = n => n.assignedSlot ?? parent(n) ?? n.getRootNode?.().host;
   const holds = (a, n) => { for (; n; n = up(n)) if (n === a) return true; return false; };
   const cut = (a, b) => [Math.max(a[0], b[0]), Math.max(a[1], b[1]),
     Math.min(a[2], b[2]), Math.min(a[3], b[3])];
@@ -44,6 +50,11 @@ _LOOK = """(e, {limits, point, pointer, framed, anywhere}) => {
     return t;
   };
 
+  // What is folded away still has a size.
+  for (let n = e, p; (p = up(n)); n = p)
+    if (p.localName === "details" && !p.open && n.localName !== "summary")
+      return {state: "unseen", by: "a closed <details>. Click its summary first"};
+
   const CONTROL = "a[href], button, input, select, textarea, summary, [role=button], " +
     "[role=link], [role=checkbox], [role=switch], [contenteditable='']," +
     "[contenteditable=true]";
@@ -51,7 +62,7 @@ _LOOK = """(e, {limits, point, pointer, framed, anywhere}) => {
   const boxes = n => {
     if (win.getComputedStyle(n).visibility !== "visible") return [];
     const own = [...n.getClientRects()].map(edges).filter(b => area(b) > 0);
-    return own.length ? own : [...n.children].flatMap(boxes);
+    return own.length ? own : [...children(n)].flatMap(boxes);
   };
   const largest = list => list.reduce((a, b) => area(b) > area(a) ? b : a);
   const labels = e.tagName === "INPUT" ? [...e.labels ?? []] : [];
@@ -59,7 +70,11 @@ _LOOK = """(e, {limits, point, pointer, framed, anywhere}) => {
   let start = e, places = boxes(e);
   const map = e.tagName === "AREA" && e.closest("map");
   if (map) places = [...doc.images].filter(i => i.useMap === "#" + map.name).flatMap(boxes);
-  const drawn = places.length && room(largest(places)) > 2;
+  // Fields for typing in a dropdown are often parked beyond the start of the page.
+  const parked = ["INPUT", "TEXTAREA"].includes(e.tagName) && places.length &&
+    win.getComputedStyle(doc.documentElement).direction === "ltr" &&
+    (largest(places)[2] + win.scrollX <= 0 || largest(places)[3] + win.scrollY <= 0);
+  const drawn = places.length && room(largest(places)) > 2 && !parked;
   if (!drawn && labels.some(l => boxes(l).length)) {
     start = labels.find(l => boxes(l).length);
     places = boxes(start);
@@ -80,7 +95,7 @@ _LOOK = """(e, {limits, point, pointer, framed, anywhere}) => {
       return {state: "unseen"};
     places = [[r.left, r.top, Math.max(r.right, r.left + 1), Math.max(r.bottom, r.top + 1)]];
   }
-  const center = point ?? middle(largest(places));
+  let center = point ?? middle(largest(places));
 
   const describe = n => {
     const names = [n.id && `id="${n.id}"`,
@@ -96,7 +111,10 @@ _LOOK = """(e, {limits, point, pointer, framed, anywhere}) => {
   let {position} = win.getComputedStyle(start);
   for (let p = up(start); p && p !== doc.body && p !== doc.documentElement; p = up(p)) {
     const style = win.getComputedStyle(p);
-    const moved = style.transform !== "none";
+    const moved = ["transform", "translate", "rotate", "scale", "perspective", "filter",
+      "backdropFilter"].some(name => (style[name] || "none") !== "none") ||
+      /paint|layout|strict|content/.test(style.contain) ||
+      /transform|translate|rotate|scale|perspective|filter/.test(style.willChange);
     if (position === "absolute" && style.position === "static" && !moved) continue;
     if (position === "fixed" && !moved) continue;
     position = style.position;
@@ -104,15 +122,28 @@ _LOOK = """(e, {limits, point, pointer, framed, anywhere}) => {
     if (["inline", "contents"].includes(style.display)) continue;
     const r = p.getBoundingClientRect();
     let inside = edges(r);
-    if (p.offsetWidth) {
+    if (p.offsetWidth && p.offsetHeight) {
       const [x, y] = [r.width / p.offsetWidth, r.height / p.offsetHeight];
       const [left, top] = [r.left + p.clientLeft * x, r.top + p.clientTop * y];
       inside = [left, top, left + p.clientWidth * x, top + p.clientHeight * y];
     }
+    // Only "clip" can hide one direction and show the other.
+    if (style.overflowX === "visible") [inside[0], inside[2]] = [-1e9, 1e9];
+    if (style.overflowY === "visible") [inside[1], inside[3]] = [-1e9, 1e9];
     const turns = overflow => /auto|scroll/.test(overflow);
     around.push({p, inside,
       across: turns(style.overflowX) && p.scrollWidth > p.clientWidth + 1,
       down: turns(style.overflowY) && p.scrollHeight > p.clientHeight + 1});
+  }
+
+  // Of a text that is cut off, people click what is left.
+  if (!point && !anywhere) {
+    let left = largest(places);
+    for (const {inside, across, down} of around) {
+      if (across || down) break;
+      left = cut(left, inside);
+    }
+    if (room(left) >= 4) center = middle(left);
   }
 
   const beyond = ([x, y], b) => [
@@ -123,9 +154,12 @@ _LOOK = """(e, {limits, point, pointer, framed, anywhere}) => {
   for (const [i, {p, inside, across, down}] of anywhere ? [] : around.entries()) {
     if (within(wanted, inside)) continue;
     const by = beyond(wanted, inside);
-    if ((by[0] && !across) || (by[1] && !down))
-      return {state: "clipped", center, by: describe(p)};
     const seen = around.slice(i + 1).reduce((b, o) => cut(b, o.inside), cut(inside, limits));
+    if ((by[0] && !across) || (by[1] && !down)) {
+      // Some pages turn the wheel into scrolling themselves.
+      const may = !by[0] && p.scrollHeight > p.clientHeight + 1 && room(seen) >= 20;
+      return {state: "clipped", center, by: describe(p), ...may && {over: seen, beyond: by}};
+    }
     if (room(seen) >= Math.min(20, room(inside)))
       return {state: "scroll", center, over: seen, beyond: by};
     // Bring the list itself into sight first.
@@ -229,9 +263,22 @@ _LOOK = """(e, {limits, point, pointer, framed, anywhere}) => {
     while (menu_ && !menu_.matches("[role=listbox], [role=menu]")) menu_ = up(menu_);
     if (menu_ && holds(menu_, e)) menu_ = null;
     if (t && !holds(t, e)) while (up(t) && !holds(up(t), e)) t = up(t);
-    out.by = menu_ ? `an open menu, ${describe(menu_)}. Escape usually closes it`
+    // Suggestions for the field that was filled in before are usually right below it.
+    let focus = doc.activeElement;
+    while (focus?.shadowRoot?.activeElement) focus = focus.shadowRoot.activeElement;
+    const field = focus?.matches("input, textarea") && focus !== e &&
+      focus.getBoundingClientRect();
+    const list_ = field && t && !holds(t, e) && !holds(t, focus) &&
+      t.getBoundingClientRect();
+    const suggests = list_ && Math.abs(list_.top - field.bottom) < 16 &&
+      list_.left < field.right && list_.right > field.left;
+    out.by = suggests && !menu_ ? `${describe(t)}, which looks like suggestions for ` +
+      "the field above. Escape or Tab usually closes them" : menu_ ? `an open menu, ${describe(menu_)}. Escape usually closes it`
       : t ? describe(t) : "something";
+    out.ignores = !!t && holds(t, e) &&
+      (win.getComputedStyle(e).pointerEvents === "none" || !!e.closest("[inert]"));
     const b = t && cut(edges(t.getBoundingClientRect()), view);
+    if (b && !holds(t, e)) [out.cover, out.hovered] = [b, t.matches(":hover")];
     out.wide = !!b && area(b) > .7 * area(view);
   }
   if (pointer) {
@@ -273,7 +320,8 @@ class Look:
     - ``clear``: ``place`` can be hit
     - ``scroll``: it is ``beyond`` what a list, panel, or iframe shows at ``place``
     - ``page``: it is outside of the window
-    - ``covered`` or ``clipped``: it is hidden ``by`` something
+    - ``covered`` or ``clipped``: it is hidden ``by`` something. If that has a ``place``,
+      the wheel may still scroll it, because some pages do that themselves
     - ``unseen``: it is not drawn at all
     """
 
@@ -284,8 +332,12 @@ class Look:
     by: str = ""
     wide: bool = False  # Most of the window is covered.
     inner: bool = False  # ``center`` is that of the list it is in, which comes first.
+    cover: Box | None = None  # Where what covers it is.
+    hovered: bool = False  # The pointer is on that, which can be what keeps it open.
     aside: bool = False  # Turning the wheel at ``place`` could uncover it.
     disabled: bool = False
+    ignores: bool = False  # The mouse goes through it.
+    top: bool = False  # What has to be scrolled is in the page itself, not an iframe.
     over: bool = False  # Whether the pointer is over it.
     via: Point | None = None  # Where to go first to stay in a menu.
     handle: Any = None  # The element that was looked at.
@@ -373,13 +425,21 @@ class Sight:
             found.state = "scroll"
             found.place = _place(where.box_out(need["over"]))
             found.beyond = where.stretch(need["beyond"])
+            found.top = where is windows[0][0]
+        elif reply["state"] == "clipped" and "over" in reply:
+            found.place = _place(inside.box_out(reply["over"]))
+            found.beyond = inside.stretch(reply["beyond"])
         elif reply["state"] == "in":
             found.state = "clear" if seen["place"] else "covered"
             found.by, found.wide = seen.get("by", ""), seen.get("wide", False)
             found.disabled = seen["disabled"]
+            found.ignores = seen.get("ignores", False)
             found.over = over and seen.get("over", False)
             if box := seen["place"] or seen["around"]:
                 found.place = _place(window.box_out(box))
+            if seen.get("cover"):
+                found.cover = window.box_out(seen["cover"])
+                found.hovered = seen["hovered"]
             if seen.get("aside"):
                 found.aside = True
                 found.place = _place(window.box_out(seen["aside"]["over"]))
@@ -387,6 +447,10 @@ class Sight:
             if seen.get("via"):
                 found.via = window.out(seen["via"])
         return found
+
+    async def outermost(self, handle: Any) -> Any:
+        """The element itself, or the iframe of the page that it is in."""
+        return [*await self._frames(handle), handle][0]
 
     async def _ask(
         self,

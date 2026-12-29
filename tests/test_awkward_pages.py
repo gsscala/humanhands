@@ -757,6 +757,272 @@ case(
 )
 
 
+def raises(message, act):
+    def check(h, p):
+        with pytest.raises(ValueError, match=message):
+            act(h, p)
+
+    return check
+
+
+fill = lambda text: lambda h, p: h.fill(p.locator("#a"), text)
+pick = lambda option: lambda h, p: h.select(p.locator("#a"), option)
+# What takes the wheel
+MAP = "<div id=m style='width:900px;height:500px'>map</div><script>m.addEventListener('wheel',e=>e.preventDefault(),{passive:false})</script>"
+LIST = "<div id=m style='width:900px;height:500px;overflow:auto;overscroll-behavior:contain'><div style='height:90000px'></div></div>"
+FRAME = """<iframe id=m style='width:900px;height:500px' srcdoc="<script>addEventListener('wheel',e=>e.preventDefault(),{passive:false})</script>"></iframe>"""
+
+
+def after_clicking_it(h, p):
+    h.click(p.locator("#m"))
+    h.click(p.locator("#b"))
+
+
+for name, thing in {"map": MAP, "list": LIST, "iframe": FRAME}.items():
+    case(
+        f"pointer is over a {name} that takes the wheel",
+        f"{thing}{SP.format(2500)}{B}",
+        after_clicking_it,
+        hit,
+    )
+case(
+    "map that fills the window",
+    f"<body style='margin:0'><div id=m style='height:100vh'>map</div>{B}{SP.format(900)}<script>m.addEventListener('wheel',e=>e.preventDefault(),{{passive:false}})</script>",
+    after_clicking_it,
+    hit,
+)
+
+
+def past_the_suggestions(h, p):
+    h.fill(p.locator("#a"), "Lis")
+    with pytest.raises(ValueError, match="suggestions .*Escape or Tab"):
+        h.fill(p.locator("#z"), "k")
+    h.press("Tab")
+    h.fill(p.locator("#z"), "k")
+
+
+case(
+    "suggestions cover the next field",
+    "<input id=a oninput='l.hidden=false' onblur='l.hidden=true'><div id=l hidden style='position:absolute;background:#fff;width:200px;height:150px'><div>Lisbon</div></div><br><br><input id=z>",
+    past_the_suggestions,
+    lambda p: p.evaluate("[a.value, z.value]") == ["Lis", "k"],
+)
+case(
+    "link in closed details is reported",
+    "<details><summary>More</summary><a id=b href='#x'>Link</a></details>",
+    raises("closed <details>", clk()),
+    lambda p: True,
+)
+case(
+    "footer of a very long page",
+    f"{SP.format(60000)}{B}<script>window.keys=[];onkeydown=e=>keys.push(e.key)</script>",
+    clk(),
+    lambda p: hit(p) and p.evaluate("keys.join()") == "End",
+)
+case(
+    "search field parked off the page",
+    "<div onclick='a.focus()' style='width:200px;height:38px;overflow:hidden;position:relative;border:1px solid'>Pick<input id=a style='position:absolute;left:-10000px'></div>",
+    fill("Bee"),
+    val("#a", "Bee"),
+)
+case(
+    "page locked behind a dialog is reported",
+    f"<body style='overflow:hidden'>{SP.format(3000)}{B}",
+    raises("cookie banner is open", clk()),
+    lambda p: True,
+)
+
+
+def in_a_menu_of_a_menu(h, p):
+    for name in "#one", "#two":
+        h.move(p.locator(name))
+    p.evaluate("shut()")  # Such as because the pointer was outside for too long.
+    h.click(p.locator("#b"))
+
+
+case(
+    "menu in a menu closes on the way",
+    """<style>div{position:absolute;background:#eee;width:120px}</style>
+    <button id=one onmouseenter="m.hidden=false">One</button>
+    <div id=m hidden style='left:8px;top:60px'><p id=two
+     onmouseenter="n.hidden=false">Two</p></div>
+    <div id=n hidden style='left:140px;top:60px'><p id=b onclick="window.hit=1">B</p></div>
+    <script>const shut=()=>{m.hidden=n.hidden=true}</script>""",
+    in_a_menu_of_a_menu,
+    hit,
+)
+case(
+    "menu that opens on hover is in the way",
+    "<style>#n{width:200px;background:#ddd}#n div{display:none;position:absolute;z-index:9;left:0;top:30px;width:700px;height:300px;background:#eee}#n:hover div{display:block}</style>"
+    f"<div id=n><p id=m style='margin:0;height:30px'>Products</p><div>All</div></div><p style='margin:100px'>{B}</p>",
+    after_clicking_it,
+    hit,
+)
+SCRIPTED = "<div id=l {} style='height:200px;width:300px;overflow:hidden'><div style='height:1500px'></div>{}<div style='height:400px'></div></div>"
+WHEEL = "<script>l.addEventListener('wheel',e=>{l.scrollTop+=e.deltaY;e.preventDefault()},{passive:false})</script>"
+case("list that a script scrolls", SCRIPTED.format("", B) + WHEEL, clk(), hit)
+case(
+    "dropdown that a script scrolls",
+    "<div id=a role=combobox tabindex=0 onclick='l.hidden=false'>Pick</div>"
+    + SCRIPTED.format(
+        "role=listbox hidden", "<div role=option onclick='window.hit=1'>Peru</div>"
+    )
+    + WHEEL,
+    pick("Peru"),
+    hit,
+)
+case(
+    "list that nothing scrolls is reported",
+    SCRIPTED.format("", B) + SP.format(3000),
+    raises("not shown", clk()),
+    lambda p: True,
+)
+case(
+    "link that is cut off",
+    "<div style='width:120px;overflow:hidden;white-space:nowrap'><a id=b href='#x' onclick='window.hit=1'>A title that is much too long for the place that it has here</a></div>",
+    clk(),
+    hit,
+)
+for where, top in {"top": "0", "bottom": "350px"}.items():
+    case(
+        f"large banner at the {where}",
+        f"<body style='margin:0'><div style='position:fixed;top:{top};height:300px;width:100%;background:#ccc'>Cookies</div>{SP.format(1000 if where == 'bottom' else 900)}{B}{SP.format(520)}<script>scrollTo(0,{600 if where == 'bottom' else 800})</script>",
+        clk(),
+        hit,
+    )
+case(
+    "map in the scrolling part of an app",
+    f"<body style='margin:0;overflow:hidden'><main style='height:100vh;overflow:auto'>{MAP}{SP.format(2500)}{B}{SP.format(900)}</main>",
+    after_clicking_it,
+    hit,
+)
+case(
+    "wheel moves the page sideways",
+    f"<body style='margin:0;overflow:hidden'><div id=x style='display:flex;width:6000px'><div style='width:5000px'></div>{B}</div><script>let t=0;addEventListener('wheel',e=>{{t=Math.min(0,t-e.deltaY);x.style.transform=`translateX(${{t}}px)`}})</script>",
+    clk(),
+    hit,
+)
+case(
+    "iframe that never loads",
+    f"<iframe loading=lazy style='margin-top:9000px' src='http://127.0.0.1:9/'></iframe>{B}",
+    clk(),
+    hit,
+)
+for name, style in {
+    "translate": "translate:0 10px",
+    "filter": "filter:blur(0)",
+}.items():
+    case(
+        f"placed by a scroller with {name}",
+        f"<div style='{style};width:500px;height:300px;overflow:auto'>{SP.format(2000)}<div style='position:absolute;top:1500px'>{B}</div></div>",
+        clk(),
+        hit,
+    )
+case(
+    "clipped only sideways",
+    f"<div style='overflow-x:clip;height:50px'><div style='position:relative;top:200px'>{B}</div></div>",
+    clk(),
+    hit,
+)
+case(
+    "form with a field called children",
+    f"<form style='display:contents' onsubmit='return false'><input name=children><input name=parentElement>{B}</form>",
+    clk(),
+    hit,
+)
+
+
+unchanged = lambda p: p.evaluate("a.value ?? ''") in ("", "x")
+case(
+    "tab in a text stays in the field",
+    "<textarea id=a></textarea><input id=z>",
+    fill("a\tb"),
+    lambda p: p.evaluate("[a.value, z.value]") == ["a\tb", ""],
+)
+case(
+    "tab in a line becomes a space",
+    "<input id=a><input id=z>",
+    fill("a\tb"),
+    lambda p: p.evaluate("[a.value, z.value]") == ["a b", ""],
+)
+case("number with commas", "<input id=a type=number>", fill("1,000"), val("#a", "1000"))
+for name, html, message, act in (
+    ("words", "<input id=a type=number>", "only takes a number", fill("about 10")),
+    ("no such day", "<input id=a type=date>", "does not take", fill("2023-02-31")),
+    ("text for a select", "<select id=a><option>x</select>", "Use select", fill("x")),
+    ("inert", "<div inert><input id=a></div>", "takes no clicks", fill("x")),
+    (
+        "hidden file",
+        "<input id=a type=file hidden>",
+        "file field",
+        lambda h, p: h.upload(p.locator("#a"), __file__),
+    ),
+):
+    case(f"{name} is reported", html, raises(message, act), unchanged)
+case(
+    "text for a checkbox is reported",
+    "<input id=a type=checkbox>",
+    raises("Use click", fill("yes")),
+    lambda p: not p.locator("#a").is_checked(),
+)
+SIZES = "<select id=s><option>S<option>L</select>"
+for name, html in {
+    "label": f"<label id=a>Size {SIZES}</label>",
+    "wrapper": f"<div id=a style='width:300px'>{SIZES}</div>",
+}.items():
+    case(f"select by its {name}", html, pick("L"), val("#s", "L"))
+case(
+    "hidden select is reported",
+    "<select id=a hidden><option>x<option>L</select><div>x</div>",
+    raises("page hides the <select>", pick("L")),
+    unchanged,
+)
+DROPDOWN = """<div id=a role=combobox tabindex=0 aria-expanded=false
+ onclick="l.hidden=false">Pick</div><div id=l role=listbox hidden>
+ <div role=option>FRANCE <small>Europe</small></div>
+ <div role=option>PERU <small>America</small></div></div>
+ <script>l.onclick=e=>{a.title=e.target.closest('[role=option]').innerText}</script>"""
+peru = lambda p: p.locator("#a").get_attribute("title").startswith("PERU")
+case("option with a description", DROPDOWN, pick("Peru"), peru)
+case(
+    "options of web components",
+    """<div id=a role=combobox tabindex=0 aria-expanded=false onclick="l.hidden=false">Pick
+    </div><div id=l hidden><x-o><b>France</b> <i>+33</i></x-o><x-o><b>Peru</b> <i>+51</i>
+    </x-o></div><script>customElements.define("x-o", class extends HTMLElement {
+    connectedCallback() { this.attachShadow({mode: "open"}).innerHTML =
+    "<style>div{padding:4px}</style><div role=option><slot></slot></div>";
+    this.onclick = () => { a.title = "PERU" + this.innerText; }; }})</script>""",
+    pick("Peru"),
+    lambda p: p.locator("#a").get_attribute("title").startswith("PERUPeru"),
+)
+case(
+    "other options with that name are not shown",
+    "<select style='position:absolute;clip:rect(0 0 0 0);width:1px;height:1px'><option>PERU"
+    "</select><div style='overflow:hidden;height:0'><div role=option>Peru</div></div>"
+    + DROPDOWN.replace("PERU <small>America</small>", "Peru"),
+    pick("Peru"),
+    lambda p: p.locator("#a").get_attribute("title") == "Peru",
+)
+case(
+    "options of a menu",
+    DROPDOWN.replace("listbox", "menu").replace("role=option", "role=menuitemradio"),
+    pick("peru america"),
+    peru,
+)
+case(
+    "missing option is reported",
+    DROPDOWN,
+    raises("showed .*FRANCE Europe.*PERU America", pick("Spain")),
+    unchanged,
+)
+case(
+    "select in another case",
+    "<select id=a><option>x<option>Peru</select>",
+    pick("PERU"),
+    val("#a", "Peru"),
+)
+
+
 @pytest.fixture(scope="module")
 def browser():
     playwright = pytest.importorskip("playwright.sync_api")

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import sys
 
 _ALIASES = {
@@ -9,6 +10,7 @@ _ALIASES = {
     "backspace": "Backspace",
     "cmd": "Meta",
     "command": "Meta",
+    "contextmenu": "ContextMenu",
     "control": "Control",
     "controlormeta": "Meta" if sys.platform == "darwin" else "Control",
     "ctrl": "Control",
@@ -42,6 +44,8 @@ _BY_LOWERCASE = {name.lower(): name for name in NAMED} | _ALIASES
 
 def parse_shortcut(shortcut: str) -> list[str]:
     """Split a shortcut such as ``"ctrl+shift+t"`` into keys, in the order given."""
+    if len(shortcut) > 1:  # Also written like "Ctrl + A".
+        shortcut = re.sub(r"\s*\+\s*", "+", shortcut.strip())
     names = shortcut.split("+")
     if shortcut == "+" or shortcut.endswith("++"):  # The plus key itself.
         names = [*names[:-2], "+"]

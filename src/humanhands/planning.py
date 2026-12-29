@@ -44,6 +44,8 @@ class Planner:
 
     def click(self, button: Button = "left", count: int = 1) -> Plan:
         """Rest, press, and release, ``count`` times in quick succession."""
+        if count < 1:
+            raise ValueError("The count of clicks has to be at least 1.")
         clicks = [self._rng.choice(self.person.clicks) for _ in range(count)]
         plan: Plan = []
         now = clicks[0].wait
@@ -73,7 +75,10 @@ class Planner:
     def type(
         self, text: str, *, wpm: float | None, typos: float, sending: bool = True
     ) -> Plan:
-        """Type a text. Unless ``sending``, new lines are made with Shift and Enter."""
+        """Type a text. Unless ``sending``, it stays in the field.
+
+        Then new lines are made with Shift and Enter, and tabs are inserted.
+        """
         typing = humankeys.generate(
             text.replace("\r\n", "\n").replace("\r", "\n"),
             wpm=wpm,
@@ -87,12 +92,19 @@ class Planner:
                 plan.append(Action(time, f"key_{direction}", (key,)))
             elif direction == "down":  # Not on every keyboard, so it is inserted.
                 plan.append(Action(time, "insert", (key,)))
-        return plan if sending else self._with_shift(plan)
+        return plan if sending else self._staying(plan)
 
-    def _with_shift(self, plan: Plan) -> Plan:
-        """Hold Shift while pressing Enter, because many pages send a text without it."""
+    def _staying(self, plan: Plan) -> Plan:
+        """Hold Shift while pressing Enter, because many pages send a text without it.
+
+        The Tab key would go to the next field, and the rest of the text with it.
+        """
         shifted: Plan = []
         for action in plan:
+            if action.arguments == ("Tab",):
+                if action.name == "key_down":
+                    shifted.append(Action(action.time, "insert", ("\t",)))
+                continue
             if action.arguments != ("Enter",):
                 shifted.append(action)
                 continue

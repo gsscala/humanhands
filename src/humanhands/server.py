@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import os
 import random
 import re
 import sys
@@ -24,6 +25,10 @@ from .transcript import Transcript
 _REPLY_WITHIN = 40.0  # Seconds. Many clients give up on a tool after a minute.
 _FIND_WITHIN = 5.0  # For elements to appear.
 _POLL = 0.1
+# Playwright waits for a page that is about to change, without end if nothing comes of it,
+# and sometimes takes a new iframe for that. So we wait ourselves.
+_NO_WAITING = "PLAYWRIGHT_SKIP_NAVIGATION_CHECK"
+_FRAME_REPLIES = 1.0  # Seconds for an iframe to say anything.
 _REACT = 0.3  # For the page to start doing something about a click.
 _CAUSED = 3.0  # A page change this long after an action is put down to it.
 
@@ -50,6 +55,12 @@ _UNSURE = """\
 Nothing was typed, because the last action failed and the text could end up in the wrong
 place. Use fill, or click where it belongs first. If the focus is right, repeat this."""
 
+_NOTHING_ARRIVED = """\
+Nothing was done, because the page did not notice the mouse or keyboard. Chrome itself
+probably asks something, such as whether to open another app after a click on a phone
+number or a link to an app. Ask the user to answer that, or open the address in a new tab
+with your other browser tool. Reloading the page does not help."""
+
 _NOTHING_SCROLLED = """\
 The wheel turned, but nothing scrolled. Either this is the end, or the pointer is over
 something that does not scroll: move to what should."""
@@ -60,6 +71,27 @@ _WATCH_SCROLLING = """() => {
   const note = () => { any = true; };
   addEventListener("scroll", note, true);
   return {stop() { removeEventListener("scroll", note, true); return any; }};
+}"""
+
+# Whether any input arrives from now on. That in a plugin cannot be seen.
+_WATCH_INPUT = """() => {
+  let any = !!document.querySelector("embed, object");
+  const note = () => { any = true; };
+  const types = ["mousemove", "mousedown", "dragover", "keydown", "beforeinput"];
+  for (const type of types) addEventListener(type, note, true);
+  return {stop() {
+    for (const type of types) removeEventListener(type, note, true);
+    return any;
+  }};
+}"""
+_ACTS = ("move", "click", "drag", "fill", "type", "press")
+
+_READ_BACK = """e => {
+  const fields = "input:not([type=hidden]), textarea";
+  const inside = e.control ? [e.control] : e.querySelectorAll(fields);
+  const field = e.matches(fields) ? e : inside.length === 1 ? inside[0] : null;
+  if (!field && e.isContentEditable) return {value: e.innerText};
+  return field && {value: field.value, secret: field.type === "password"};
 }"""
 
 _PART_OF_DATE = """. \
@@ -103,6 +135,7 @@ class Browser:
         self._moved: dict[
             Any, str
         ] = {}  # Where others took a tab since our last action.
+        self._leaving: set[Any] = set()  # Tabs that asked for another page.
         self._dialogs: dict[Any, str] = {}
         self._dialog_came = asyncio.Event()
         self._turn = asyncio.Lock()
@@ -200,6 +233,7 @@ class Browser:
     ) -> str:
         page = await self._find_tab(tab)
         await self._check_dialog(page)
+        await self._wait_for_change(page)
         if len(self._pages()) > 1:
             # Behind another tab, some input is lost. Asking the page whether it is hidden
             # is no use, because Playwright makes every tab say that it is not.
@@ -223,11 +257,26 @@ class Browser:
         method = getattr(self._humans[page], action)
         known = set(self._pages())
         wheel = action in ("scroll", "browse") and any(arguments)
-        watched = await _watch_scrolling(page) if wheel else []
+        watched = await _watch(page, _WATCH_SCROLLING) if wheel else []
+        acts = action in _ACTS and arguments != ("",)
+        noticed = await _watch(page, _WATCH_INPUT) if acts else []
         self._last = None
         self._acting = True
         try:
-            await method(*elements, *arguments, **options)
+            try:
+                await method(*elements, *arguments, **options)
+            except Exception as error:
+                lost = "did not lead to a field" in str(error)
+                if lost and noticed and not await _has_seen(noticed):
+                    raise Problem(_NOTHING_ARRIVED) from error
+                if not _is_about_leaving(error):
+                    raise
+                raise Problem(
+                    f"The page changed before this was done, and is now {page.url}. "
+                    "Look at it before you go on."
+                ) from error
+            if noticed and page not in self._dialogs and not await _has_seen(noticed):
+                raise Problem(_NOTHING_ARRIVED)
             if page in self._dialogs:
                 self.transcript.expect_dialog(page)
                 del self._dialogs[page]
@@ -235,7 +284,9 @@ class Browser:
             for new in set(self._pages()) - known:
                 self._openers[new] = self._last
             await asyncio.sleep(_REACT)
-            if watched and not await _has_scrolled(watched):
+            if action == "fill":
+                done += await _read_back(elements[0], arguments[0])
+            if watched and not await _has_seen(watched):
                 done = _NOTHING_SCROLLED
         finally:
             self._acting = False
@@ -288,6 +339,7 @@ class Browser:
             port = urlsplit(self._url).port or 9222
             raise Problem(_NO_CHROME.format(url=self._url, port=port)) from error
         self._humans.clear()
+        self._leaving.clear()
         self._dialogs.clear()
         for context in self._browser.contexts:
             context.on("page", self._note_tab)
@@ -319,12 +371,45 @@ class Browser:
             self._dialogs[page] = f"{dialog.type} {dialog.message!r}."
             self._dialog_came.set()
 
+        def note_request(request: Any) -> None:
+            with suppress(Exception):  # Some requests belong to no frame.
+                if request.is_navigation_request() and request.frame is page.main_frame:
+                    self._leaving.add(page)
+
+        def note_failure(request: Any) -> None:
+            if request.is_navigation_request():
+                self._leaving.discard(page)
+
         def note_navigation(frame: Any) -> None:
+            if frame is page.main_frame:
+                self._leaving.discard(page)
             if frame is page.main_frame and not self._is_ours():
                 self._moved[page] = frame.url
 
         page.on("dialog", note_dialog)
         page.on("framenavigated", note_navigation)
+        page.on("request", note_request)
+        page.on("requestfailed", note_failure)
+
+    async def _wait_for_change(self, page: Any) -> None:
+        """If the page asked for another one, act in that one, unless it never comes."""
+        from playwright.async_api import Error
+
+        end = time.monotonic() + _FIND_WITHIN
+        while page in self._leaving and time.monotonic() < end:
+            await asyncio.sleep(_POLL)
+        if page not in self._leaving:
+            return
+        try:  # Until there is an answer, Chrome runs nothing in the old page.
+            with suppress(Error):  # It is changing just now.
+                await asyncio.wait_for(page.evaluate("0"), 1)
+        except asyncio.TimeoutError:
+            raise Problem(
+                "The page asked for another one, which has not answered yet, and until "
+                "then nothing can be done in it. Try again later, or open an address "
+                "with your other browser tool to give up on it."
+            ) from None
+        self._leaving.discard(page)
 
     async def _check_dialog(self, page: Any, *, forget: bool = True) -> None:
         """Nobody tells when a dialog was answered, but until then pages don't respond."""
@@ -348,15 +433,11 @@ class Browser:
         """The frame and selector of an element, and what the agent should know about it."""
         end = time.monotonic() + _FIND_WITHIN
         while True:
-            counts = {}
-            for frame in page.frames:
-                try:
-                    counts[frame] = await frame.locator(selector).count()
-                except Exception as error:
-                    if _is_about_selector(error):
-                        raise
-                    # Otherwise the frame is changing, so look again.
-            having = [frame for frame, count in counts.items() if count]
+            replies = await asyncio.gather(
+                *(_count(page, frame, selector) for frame in page.frames)
+            )
+            counts = {frame: count for frame, count in replies if count}
+            having = list(counts)
             if having:
                 break
             if time.monotonic() > end:
@@ -378,24 +459,75 @@ class Browser:
         return frame, selector, note if len(having) > 1 else ""
 
 
-async def _watch_scrolling(page: Any) -> list[Any]:
-    watched = []
-    for frame in page.frames:
+async def _count(page: Any, frame: Any, selector: str) -> tuple[Any, int]:
+    """How often a selector matches in a frame. Those that never load never reply."""
+    patience = None if frame is page.main_frame else _FRAME_REPLIES
+    try:
+        count = frame.locator(selector).count()
+        return frame, await asyncio.wait_for(count, patience)
+    except Exception as error:
+        if _is_about_selector(error):
+            reason = str(error).splitlines()[0].removeprefix("Locator.count: ")
+            raise Problem(
+                f"{selector!r} is not a selector. {reason}.{_syntax_hint(selector)}"
+            ) from error
+        return frame, 0  # The frame is changing, so look again.
+
+
+async def _watch(page: Any, script: str) -> list[Any]:
+    """Watch for something in every frame."""
+
+    async def watch(frame: Any) -> Any:
         with suppress(Exception):  # Frames can go away at any time.
-            watched.append(await frame.evaluate_handle(_WATCH_SCROLLING))
-    return watched
+            started = frame.evaluate_handle(script)
+            return await asyncio.wait_for(started, _FRAME_REPLIES)
+
+    return [each for each in await asyncio.gather(*map(watch, page.frames)) if each]
 
 
-async def _has_scrolled(watched: list[Any]) -> bool:
+async def _read_back(element: Any, text: str) -> str:
+    """What a field contains, if that is not what was typed. Pages change or cut it."""
+    with suppress(Exception):  # It can be gone, such as if it was sent.
+        reading = element.evaluate(_READ_BACK, timeout=1000 * _FRAME_REPLIES)
+        field = await asyncio.wait_for(reading, 2 * _FRAME_REPLIES)
+        if field and _essence(field["value"]) != _essence(text):
+            value = field["value"]
+            secret = f"{len(value)} characters, not {len(text)}"
+            return f" The field now contains {secret if field.get('secret') else repr(value)}."
+    return ""
+
+
+def _essence(text: str) -> str:
+    """Without what fields add or leave out to format a text."""
+    return "".join(filter(str.isalnum, text)).lower() or text.strip()
+
+
+async def _has_seen(watched: list[Any]) -> bool:
     with suppress(Exception):
-        return any([await each.evaluate("each => each.stop()") for each in watched])
+        replies = (each.evaluate("each => each.stop()") for each in watched)
+        return any(await asyncio.wait_for(asyncio.gather(*replies), _FRAME_REPLIES))
     return True  # The page changed, so nobody can tell.
+
+
+def _syntax_hint(selector: str) -> str:
+    if selector.startswith("uid=") or re.fullmatch(r"\d+_\d+", selector):
+        return (
+            " The uids of a snapshot only work in the tool that made it. Write what it "
+            'shows as button "Save" like role=button[name="Save"].'
+        )
+    if "getBy" in selector or "get_by" in selector:
+        return ' Write role=button[name="Save"] or text="Save" instead of a call.'
+    if ":contains(" in selector:
+        return " Write :has-text( instead of :contains(."
+    return ' Write role=button[name="Save"], text="Save", or CSS such as #id.'
 
 
 def _hint(selector: str) -> str:
     """What is probably wrong with a selector that matches nothing."""
     if "spinbutton" in selector:
         return _PART_OF_DATE
+    if ":contains(" in selector:
+        return _syntax_hint(selector)
     if found := re.search(r"#(\d[\w-]*)", selector):
         return f'. An id that starts with a digit is written [id="{found[1]}"].'
     if re.search(r"""^role=.*name=(["']).*\1\]""", selector):
@@ -410,6 +542,12 @@ async def _title(page: Any) -> str:
     with suppress(Exception):  # Such as while a dialog is open, when pages don't reply.
         return await asyncio.wait_for(page.title(), 1)
     return ""
+
+
+def _is_about_leaving(error: Exception) -> bool:
+    message = str(error)
+    signs = ("context was destroyed", "Cannot find context", "was detached")
+    return any(sign in message for sign in signs)
 
 
 def _is_about_selector(error: Exception) -> bool:
@@ -598,6 +736,8 @@ def main() -> None:
             f"{error.name} is missing. Install 'humanhands[mcp]', or with uv: "
             "uvx --from 'humanhands[mcp]' humanhands-mcp"
         )
+
+    os.environ.setdefault(_NO_WAITING, "1")
 
     @asynccontextmanager
     async def open_browser() -> AsyncIterator[Browser]:
