@@ -317,6 +317,38 @@ def test_tells_tabs_apart_by_the_end_of_their_address(tmp_path):
     with_agent(tmp_path, test)
 
 
+def test_says_when_nothing_scrolled(tmp_path):
+    async def test(agent):
+        assert await agent("scroll", notches=3) == "Scrolled."
+        assert await agent("scroll", notches=-3) == "Scrolled."
+        assert "nothing scrolled" in await agent("scroll", notches=-3)
+        assert "nothing scrolled" in await agent("browse", notches=-3)
+        assert await agent("browse", notches=3) == "Read on."
+
+    with_agent(tmp_path, test)
+
+
+def test_ignores_an_empty_new_tab(tmp_path):
+    async def test(agent):
+        empty = await agent.page.context.new_page()
+        await empty.goto("chrome://version")
+        assert await agent("click", target="#name") == "Clicked."
+
+    with_agent(tmp_path, test)
+
+
+def test_explains_selectors_that_look_right(tmp_path, monkeypatch):
+    monkeypatch.setattr("humanhands.server._FIND_WITHIN", 0.2)
+
+    async def test(agent):
+        reply = await agent("click", target="#7a-b")
+        assert '[id="7a-b"]' in reply
+        reply = await agent("click", target='role=button[name="NOBODY"] >> nth=0')
+        assert '[name="..." i]' in reply
+
+    with_agent(tmp_path, test)
+
+
 def test_uses_the_visible_one_of_several(tmp_path):
     async def test(agent):
         await agent.page.evaluate("""() => {

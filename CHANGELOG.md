@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.2
+
+- The pointer moves off a number field with the focus before the wheel turns. Chrome
+  changed the number instead of scrolling, so `scroll` could spoil a year that had just
+  been filled in, and `click` could fail with "could not be scrolled into view".
+- The tools `scroll` and `browse` say so when nothing scrolled, instead of "Scrolled."
+- The MCP server ignores Chrome's own tabs, such as an empty new tab, when no `tab` is given.
+- It explains why selectors such as `#7a-b`, and names in the wrong case, match nothing.
+
 ## 0.4.1
 
 - When there is no Chrome to control, the MCP server says how to start one on the port in

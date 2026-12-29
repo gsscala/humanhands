@@ -20,6 +20,9 @@ acts. Reading the page and opening addresses is up to Playwright or another brow
 
 - Look at the page with your other browser tool, then act. A snapshot's `button "Save"` is
   the target `role=button[name="Save"]`.
+- Upper and lower case have to match, and pages can show a name in capitals that is not
+  written so. If a name matches nothing, ignore case: `role=link[name="Apply now" i]`.
+- An id that starts with a digit is written `[id="7a-b"]`, not `#7a-b`.
 - A date field is one target, such as `input[type=date]`. Fill it with `1991-03-09`,
   however the page shows dates.
 - If a reply says that several elements match, append ` >> nth=0`, ` >> nth=1`, and so on.
@@ -31,6 +34,8 @@ acts. Reading the page and opening addresses is up to Playwright or another brow
   be in two places.
 - In the script that `script` returns, replace typed passwords with
   `os.environ["..."]`, and check the answers to dialogs, which are only assumed.
+- Don't scroll before a click or fill, which scroll by themselves.
+- After filling in a form, read the values back with the other tool before you send it.
 - Before you send, buy, or delete something, make sure that the user wants it.
 
 ## Write a script

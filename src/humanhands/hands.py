@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import math
 import random
+from contextlib import suppress
 from typing import Any
 
 from .actions import NOTCH, Button, Plan, Point, Size
@@ -29,6 +30,7 @@ _CAREFUL = 12  # Of how many movements the straightest is used within menus.
 _CORNER = (24.0, 8.0)  # How large the place is where the way to a menu entry turns.
 _BEFORE_TYPING = (0.1, 0.35)  # Seconds from having selected the old text.
 _FOCUS_WITHIN = 1.0
+_BESIDE_SIZE = (12.0, 12.0)  # How exactly to go beside a number field.
 
 # The field that a label or a wrapper stands for.
 _FIELD = """e => {
@@ -70,6 +72,56 @@ _WATCH_KEYS = """e => {
     for (const type of types) win.removeEventListener(type, note, true);
     return any;
   }};
+}"""
+
+# The number field with the focus. Turning the wheel over it changes the number.
+_NUMBER = """() => {
+  let field = document.activeElement;
+  while (field?.shadowRoot?.activeElement) field = field.shadowRoot.activeElement;
+  return field?.tagName === "INPUT" && field.type === "number" ? field : null;
+}"""
+
+# Where to go so that the field stays away from the pointer while the wheel turns, but
+# the same thing is scrolled. Positions are measured from the corner of the field.
+_BESIDE = """(field, [x, y, down]) => {
+  const box = field.getBoundingClientRect();
+  const at = (x, y) => {
+    let found = document.elementFromPoint(x, y);
+    while (found?.shadowRoot?.elementFromPoint(x, y) &&
+           found.shadowRoot.elementFromPoint(x, y) !== found)
+      found = found.shadowRoot.elementFromPoint(x, y);
+    return found;
+  };
+  const scroller = element => {
+    for (let e = element; e; e = e.assignedSlot ?? e.parentElement ??
+         e.getRootNode().host)
+      if (e !== document.body && e !== document.documentElement &&
+          e.scrollHeight > e.clientHeight + 1 &&
+          /auto|scroll/.test(getComputedStyle(e).overflowY)) return e;
+    return null;
+  };
+  x += box.left; y += box.top;
+  const own = scroller(field), under = at(x, y);
+  const over = x > box.left - 2 && x < box.right + 2 &&
+    y > box.top - 2 && y < box.bottom + 2;
+  if (!over) {
+    const passes = x > box.left - 2 && x < box.right + 2 &&
+      (down ? y < box.top : y > box.bottom);
+    if (!passes || !under || scroller(under) !== own) return null;
+  }
+  const gaps = [14, 40, 90, 160];
+  const places = [
+    ...gaps.flatMap(gap => [[box.right + gap, y], [box.left - gap, y]]),
+    ...(over ? gaps.map(gap => [x, down ? box.bottom + gap : box.top - gap]) : []),
+    ...(over ? gaps.map(gap => [x, down ? box.top - gap : box.bottom + gap]) : []),
+  ];
+  for (const [left, top] of places) {
+    const found = at(left, top);
+    if (found && !["INPUT", "IFRAME"].includes(found.tagName) &&
+        scroller(found) === own)
+      return [left - box.left, top - box.top];
+  }
+  return over ? "nowhere" : null;
 }"""
 
 
@@ -131,11 +183,36 @@ class Hands:
         await self.performer.perform(plan)
 
     async def scroll(self, notches: int, sideways: bool = False) -> None:
+        await self._leave_number(notches)
         plan = self.planner.scroll(notches, sideways=sideways)
         await self.performer.perform(plan)
 
     async def browse(self, notches: int) -> None:
+        await self._leave_number(notches)
         await self.performer.perform(self.planner.browse(notches))
+
+    async def _leave_number(self, notches: int) -> None:
+        """Move off a number field that the wheel would change instead of scrolling."""
+        call = self.performer.call
+        page = getattr(self._device, "page", None)  # The desktop has none.
+        for frame in getattr(page, "frames", ()):
+            place = None
+            with suppress(Exception):  # Frames can go away at any time.
+                field = (await call(frame.evaluate_handle, _NUMBER)).as_element()
+                box = await call(field.bounding_box) if field else None
+                if box:
+                    x, y = self._device.position()
+                    pointer = [x - box["x"], y - box["y"], notches > 0]
+                    place = await call(field.evaluate, _BESIDE, pointer)
+            if place == "nowhere":
+                raise ValueError(
+                    "Scrolling here would change the number in the field that has the "
+                    "focus. Click something else first."
+                )
+            if place:
+                await self._reach(
+                    (box["x"] + place[0], box["y"] + place[1]), _BESIDE_SIZE
+                )
 
     async def type(self, text: str, wpm: float | None, typos: float) -> None:
         plan = self.planner.type(text, wpm=wpm, typos=typos)

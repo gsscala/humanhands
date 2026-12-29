@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import random
+import re
 import sys
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable
@@ -48,6 +49,18 @@ google-chrome)."""
 _UNSURE = """\
 Nothing was typed, because the last action failed and the text could end up in the wrong
 place. Use fill, or click where it belongs first. If the focus is right, repeat this."""
+
+_NOTHING_SCROLLED = """\
+The wheel turned, but nothing scrolled. Either this is the end, or the pointer is over
+something that does not scroll: move to what should."""
+
+# Whether the page or anything in it scrolls from now on.
+_WATCH_SCROLLING = """() => {
+  let any = false;
+  const note = () => { any = true; };
+  addEventListener("scroll", note, true);
+  return {stop() { removeEventListener("scroll", note, true); return any; }};
+}"""
 
 _PART_OF_DATE = """. \
 The parts of a date field are no elements. Fill the whole field, such as input[type=date]
@@ -209,6 +222,8 @@ class Browser:
         elements = [frame.locator(target) for frame, target, _ in found]
         method = getattr(self._humans[page], action)
         known = set(self._pages())
+        wheel = action in ("scroll", "browse") and any(arguments)
+        watched = await _watch_scrolling(page) if wheel else []
         self._last = None
         self._acting = True
         try:
@@ -220,6 +235,8 @@ class Browser:
             for new in set(self._pages()) - known:
                 self._openers[new] = self._last
             await asyncio.sleep(_REACT)
+            if watched and not await _has_scrolled(watched):
+                done = _NOTHING_SCROLLED
         finally:
             self._acting = False
             self._finished = time.monotonic()
@@ -241,6 +258,8 @@ class Browser:
             if not page.url.startswith(("devtools:", "chrome-extension:"))
         ]
         fitting = [page for page in pages if part is None or part in page.url]
+        if part is None:  # Chrome's own pages, such as an empty new tab, don't count.
+            fitting = [p for p in pages if not p.url.startswith("chrome:")] or fitting
         if len(fitting) > 1 and part is not None:
             fitting = [page for page in pages if page.url.endswith(part)] or fitting
         if not fitting:
@@ -341,7 +360,7 @@ class Browser:
             if having:
                 break
             if time.monotonic() > end:
-                hint = _PART_OF_DATE if "spinbutton" in selector else ""
+                hint = _hint(selector)
                 raise Problem(f"Nothing on {page.url} matches {selector}{hint}")
             await asyncio.sleep(_POLL)
         frame = having[0]  # The page itself comes first.
@@ -357,6 +376,34 @@ class Browser:
             )
         note = "An iframe has a match as well, which was not used."
         return frame, selector, note if len(having) > 1 else ""
+
+
+async def _watch_scrolling(page: Any) -> list[Any]:
+    watched = []
+    for frame in page.frames:
+        with suppress(Exception):  # Frames can go away at any time.
+            watched.append(await frame.evaluate_handle(_WATCH_SCROLLING))
+    return watched
+
+
+async def _has_scrolled(watched: list[Any]) -> bool:
+    with suppress(Exception):
+        return any([await each.evaluate("each => each.stop()") for each in watched])
+    return True  # The page changed, so nobody can tell.
+
+
+def _hint(selector: str) -> str:
+    """What is probably wrong with a selector that matches nothing."""
+    if "spinbutton" in selector:
+        return _PART_OF_DATE
+    if found := re.search(r"#(\d[\w-]*)", selector):
+        return f'. An id that starts with a digit is written [id="{found[1]}"].'
+    if re.search(r"""^role=.*name=(["']).*\1\]""", selector):
+        return (
+            ". Upper and lower case have to match, and pages can show a name in capitals "
+            'that is not written so. Ignore case with [name="..." i].'
+        )
+    return ""
 
 
 async def _title(page: Any) -> str:

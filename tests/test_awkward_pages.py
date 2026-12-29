@@ -641,6 +641,103 @@ case(
 )
 
 
+# The wheel changes a number field with the focus instead of scrolling.
+NUMBER = (
+    "<script>addEventListener('wheel',()=>{{}})</script>"
+    f"{SP.format(300)}<input id=y type=number{{}}>{SP.format(900)}{B}{SP.format(2000)}"
+)
+
+
+def after_a_number(act):
+    def fill_first(h, p):
+        h.fill(p.locator("#y"), "2027")
+        act(h, p)
+
+    return fill_first
+
+
+kept = lambda p: p.locator("#y").input_value() == "2027"
+moved = lambda p: kept(p) and p.evaluate("scrollY") > 200
+WIDE = " style='width:100%;box-sizing:border-box'"
+case(
+    "scroll after a number",
+    NUMBER.format(""),
+    after_a_number(lambda h, p: h.scroll(5)),
+    moved,
+)
+case(
+    "browse after a number",
+    NUMBER.format(""),
+    after_a_number(lambda h, p: h.browse(5)),
+    moved,
+)
+case(
+    "scroll after a wide number",
+    NUMBER.format(WIDE),
+    after_a_number(lambda h, p: h.scroll(5)),
+    moved,
+)
+case(
+    "click after a number",
+    NUMBER.format(""),
+    after_a_number(clk()),
+    lambda p: kept(p) and hit(p),
+)
+case(
+    "number that passes under the pointer",
+    NUMBER.format(""),
+    after_a_number(lambda h, p: (h.move((60, 150), size=(4, 4)), h.browse(6))),
+    moved,
+)
+case(
+    "number in a scrolling panel",
+    f"<div id=s style='height:300px;width:400px;overflow:auto'>{NUMBER.format('')}</div>",
+    after_a_number(clk()),
+    lambda p: kept(p) and hit(p) and p.evaluate("s.scrollTop") > 200,
+)
+case(
+    "number in an iframe",
+    f"<iframe id=f style='margin:40px;width:500px;height:400px' srcdoc=\"{NUMBER.format('').replace(chr(34), '&quot;')}\"></iframe>",
+    lambda h, p: (
+        h.fill(p.frame_locator("#f").locator("#y"), "2027"),
+        h.click(p.frame_locator("#f").locator("#b")),
+    ),
+    lambda p: (
+        p.frame_locator("#f").locator("#y").input_value() == "2027"
+        and p.frames[1].evaluate("window.hit") == 1
+    ),
+)
+
+
+# As on Greenhouse: the page scrolls smoothly, and the field of the dropdown is only as wide
+# as its text and just below the window.
+GREENHOUSE = """<style>html{scroll-behavior:smooth}
+.control{display:flex;width:400px;height:38px;border:1px solid}
+.select__input{width:3.48px;border:0;padding:0;outline:0}</style>
+<div style='height:420px'></div>
+<input id=y type=number aria-label='End date year'>
+<div style='height:270px'></div>
+<div class=control id=c><div style='width:0'></div>
+<input class=select__input id=q role=combobox aria-expanded=false aria-haspopup=true></div>
+<div id=m role=listbox hidden><div role=option>4.0</div><div role=option>100</div></div>
+<div style='height:1500px'></div>
+<script>addEventListener('wheel', () => {});
+c.onmousedown = e => { e.preventDefault(); q.focus(); m.hidden = !m.hidden;
+  q.setAttribute('aria-expanded', !m.hidden); };</script>"""
+case(
+    "greenhouse: scroll after the year",
+    GREENHOUSE,
+    after_a_number(lambda h, p: h.scroll(5)),
+    moved,
+)
+case(
+    "greenhouse: click the dropdown after the year",
+    GREENHOUSE,
+    after_a_number(clk("#q")),
+    lambda p: kept(p) and p.locator("#m").is_visible(),
+)
+
+
 @pytest.fixture(scope="module")
 def browser():
     playwright = pytest.importorskip("playwright.sync_api")
