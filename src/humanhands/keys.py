@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import sys
+
 _ALIASES = {
     "alt": "Alt",
     "backspace": "Backspace",
     "cmd": "Meta",
     "command": "Meta",
     "control": "Control",
+    "controlormeta": "Meta" if sys.platform == "darwin" else "Control",
     "ctrl": "Control",
     "del": "Delete",
     "delete": "Delete",

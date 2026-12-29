@@ -67,7 +67,8 @@ await me.click(page.get_by_role("button"))
 | `press("ctrl+shift+t")` | Presses a key or shortcut |
 
 Keys have the names that Playwright uses, such as `ArrowLeft` and `Escape`. Upper and lower
-case don't matter, and common short names such as `ctrl`, `cmd`, and `esc` work too.
+case don't matter, and common short names such as `ctrl`, `cmd`, and `esc` work too. `ControlOrMeta` is Cmd on
+a Mac and Ctrl elsewhere.
 
 If an action is interrupted, every key and button that was down is released.
 

@@ -58,7 +58,7 @@ def test_fills_in_a_field(page):
     me.click(page.locator("#name"))
     me.type("Zoë O'Neil", typos=3)
     assert page.locator("#name").input_value() == "Zoë O'Neil"
-    me.press("ctrl+a")
+    me.press("ControlOrMeta+a")
     me.press("Backspace")
     assert page.locator("#name").input_value() == ""
 
