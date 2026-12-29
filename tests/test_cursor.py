@@ -61,6 +61,9 @@ def test_is_drawn_once_when_it_changes_frames(page):
     assert inside.evaluate(STATE) and not outside.evaluate(STATE)
     me.move((200, 150), 20)
     assert outside.evaluate(STATE) and not inside.evaluate(STATE)
+    page.mouse.move(500, 299.7)  # Just on the edge.
+    page.mouse.move(500, 350)
+    assert inside.evaluate(STATE) and not outside.evaluate(STATE)
 
 
 def test_stays_above_dialogs(page, me):

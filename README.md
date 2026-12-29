@@ -27,6 +27,7 @@ If something is out of sight, `click` and `move` scroll to it first.
 ```console
 pip install humanhands             # For Playwright, which you install yourself
 pip install 'humanhands[desktop]'  # For the desktop
+pip install 'humanhands[mcp]'      # For AI agents. Needs Python 3.11
 ```
 
 On Linux, the desktop version compiles a dependency, which takes a C compiler and Python's
@@ -34,6 +35,41 @@ headers (`sudo apt install gcc python3-dev`). It needs X11; under Wayland, only 
 that run through XWayland react. macOS asks you to allow controlling the computer.
 
 ## Usage
+
+### With an AI agent
+
+humanhands has an MCP server that gives agents such as Claude Code and Cursor human hands.
+It only acts. To see the page, the agent uses another MCP server in the same Chrome, such as
+[chrome-devtools-mcp](https://github.com/ChromeDevTools/chrome-devtools-mcp).
+
+Start a Chrome that both can connect to. It needs a profile of its own:
+
+```console
+google-chrome --remote-debugging-port=9222 --user-data-dir=$HOME/.humanhands-chrome
+```
+
+Then add both servers to your agent's settings:
+
+```json
+{
+  "mcpServers": {
+    "chrome": {
+      "command": "npx",
+      "args": ["-y", "chrome-devtools-mcp@latest", "--browserUrl", "http://127.0.0.1:9222"]
+    },
+    "humanhands": {
+      "command": "uvx",
+      "args": ["--from", "humanhands[mcp]", "humanhands-mcp"]
+    }
+  }
+}
+```
+
+The agent gets every action below as a tool. A `script` tool also returns what it did as a
+Python script, so you can let it find its way through a site once and then record the
+script. Add `--show-cursor`, `--speed 2`, `--wpm 80`, or `--seed 1` (always the same person)
+to the arguments if you like. Any program on your computer can control a Chrome that was
+started this way, so close it when you are done.
 
 ### On the desktop
 

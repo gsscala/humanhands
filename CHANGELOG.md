@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0
+
+- An MCP server for AI agents, `humanhands-mcp`. It uses the Chrome tab that the agent reads
+  with another tool, and can return what it did as a script. Install `humanhands[mcp]`.
+- `show_cursor` no longer leaves a second pointer behind at the edge of an iframe.
+
 ## 0.2.0
 
 - New actions: `fill` replaces the text of a field, `select` chooses an option of a

@@ -59,11 +59,13 @@ _SCRIPT = r"""(() => {
   const on = (type, act) =>
     addEventListener(type, act, {capture: true, passive: true});
 
+  const overFrame = (event) => /^I?FRAME$/.test(event.target.tagName);
+
   for (const type of ["mousemove", "dragover"])
-    on(type, (event) => show(event.clientX, event.clientY));
-  on("mouseover", (event) => {
-    if (/^I?FRAME$/.test(event.target.tagName)) hide(); else raise();
-  });
+    on(type, (event) => {  // The edge of a frame still belongs to this page.
+      if (overFrame(event)) hide(); else show(event.clientX, event.clientY);
+    });
+  on("mouseover", (event) => { if (overFrame(event)) hide(); else raise(); });
   on("mousedown", (event) => { show(event.clientX, event.clientY); press(true); });
   on("mouseup", () => { press(false); raise(); });
   for (const type of ["drop", "dragend"]) on(type, () => press(false));

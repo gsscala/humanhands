@@ -1,0 +1,261 @@
+"""The MCP server, used like an agent does. Skipped where there is no browser."""
+
+import asyncio
+import socket
+import sys
+from contextlib import asynccontextmanager
+
+import pytest
+
+pytest.importorskip("mcp")
+pytest.importorskip("playwright")
+from mcp.client.client import Client
+from playwright.async_api import Error, async_playwright
+
+from humanhands import server
+from humanhands.server import Browser, build
+
+PAGE = """
+<title>Form</title><body style="height: 3000px">
+<label>Name <input id="name" value="old"></label>
+<select id="size"><option>Small</option><option>Large</option></select>
+<button id="ask" onclick="answer.textContent = confirm('Sure?')">Ask</button>
+<p id="answer">none</p>
+<button>Save</button> <button onclick="this.textContent = 'Second'">Save</button>
+<input id="file" type="file" hidden> <button onclick="file.click()">Attach</button>
+<a href="/next">Next</a> <a href="/next?tab" target="_blank">Tab</a>
+<iframe srcdoc='<button onclick="this.textContent = 1">Inner</button>'>
+</iframe>
+<div id="far" style="position: absolute; top: 2500px" onclick="title = 'hit'">Far</div>
+"""
+
+
+async def start(p, folder, port):
+    for options in ({}, {"channel": "chrome"}):
+        try:
+            return await p.chromium.launch_persistent_context(
+                folder, args=[f"--remote-debugging-port={port}"], **options
+            )
+        except Error as error:
+            reason = error
+    pytest.skip(f"no browser: {reason}")
+
+
+class Agent:
+    def __init__(self, client, page, url):
+        self.client, self.page, self.url = client, page, url
+
+    async def __call__(self, tool, **arguments):
+        result = await self.client.call_tool(tool, arguments)
+        text = result.content[0].text
+        return f"ERROR {text}" if result.is_error else text
+
+
+def with_agent(tmp_path, test, **options):
+    """Run ``test`` with an agent. Its ``page`` is what its other browser tool has."""
+
+    async def serve(reader, writer):
+        path = (await reader.readuntil(b"\r\n\r\n")).split()[1].decode()
+        body = (PAGE if path == "/" else "<p>Next page").encode()
+        head = "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nConnection: close\r\n"
+        writer.write(f"{head}Content-Length: {len(body)}\r\n\r\n".encode() + body)
+        await writer.drain()
+        writer.close()
+
+    async def main():
+        web = await asyncio.start_server(serve, "127.0.0.1", 0)
+        url = f"http://127.0.0.1:{web.sockets[0].getsockname()[1]}/"
+        with socket.socket() as probe:
+            probe.bind(("127.0.0.1", 0))
+            port = probe.getsockname()[1]
+        async with async_playwright() as p:
+            context = await start(p, tmp_path / "profile", port)
+            page = context.pages[0]
+            await page.goto(url)
+
+            @asynccontextmanager
+            async def open_browser():
+                browser = Browser(
+                    p,
+                    f"http://127.0.0.1:{port}",
+                    **{"wpm": 90, "seed": 1, "speed": 5, **options},
+                )
+                yield browser
+                await browser.close()
+
+            async with Client(build(open_browser)) as client:
+                await test(Agent(client, page, url))
+            await context.close()
+        web.close()
+
+    asyncio.run(main())
+
+
+def test_uses_a_page_that_another_tool_opened(tmp_path):
+    file = tmp_path / "cv.pdf"
+    file.write_text("x")
+
+    async def test(agent):
+        page = agent.page
+        name = 'role=textbox[name="Name"]'
+        assert await agent("fill", target=name, text="new", typos=1) == "Filled in."
+        assert await page.locator("#name").input_value() == "new"
+        await agent("type", text="er")
+        assert await page.locator("#name").input_value() == "newer"
+        await agent("press", keys="Backspace")
+        assert await page.locator("#name").input_value() == "newe"
+        await agent("select", target="#size", option="Large")
+        assert await page.locator("#size").input_value() == "Large"
+        await agent("click", target='role=button[name="Inner"]')
+        assert await page.frames[1].locator("button").inner_text() == "1"
+        await agent("upload", target="text=Attach", files=[str(file)])
+        assert await page.locator("#file").evaluate("e => e.files.length") == 1
+        await agent("click", target="#far")
+        assert await page.locator("#far").get_attribute("title") == "hit"
+
+    with_agent(tmp_path, test)
+
+
+def test_explains_what_it_cannot_do(tmp_path, monkeypatch):
+    monkeypatch.setattr(server, "_FIND_WITHIN", 0.3)
+
+    async def test(agent):
+        save = 'role=button[name="Save"]'
+        for tool, arguments, message in (
+            ("click", {"target": save}, "2 elements match"),
+            ("click", {"target": "#nothing"}, "Nothing on http"),
+            ("click", {"target": "##"}, "parsing"),
+            ("click", {"target": "role=button[nam='x']"}, "Unknown attribute"),
+            ("click", {"target": "#file"}, "not visible"),
+            ("click", {"target": "#far", "tab": "elsewhere"}, "No tab"),
+            ("select", {"target": "#size", "option": "Huge"}, "no option"),
+            ("press", {"keys": "hyper+x"}, "Unknown key"),
+            ("upload", {"target": "text=Attach", "files": ["/no"]}, "no file"),
+        ):
+            reply = await agent(tool, **arguments)
+            assert reply.startswith("ERROR") and message in reply, reply
+        assert await agent("script") == "Nothing was done yet."
+        assert await agent("wait") == "Nothing is going on."
+        await agent("click", target=f"{save} >> nth=1")
+        assert await agent.page.locator("text=Second").count() == 1
+
+    with_agent(tmp_path, test)
+
+
+def test_leaves_dialogs_to_the_other_tool(tmp_path):
+    async def test(agent):
+        dialogs = []
+        agent.page.on("dialog", dialogs.append)
+        reply = await agent("click", target="#ask")
+        assert "opened a dialog: confirm 'Sure?'" in reply
+        reply = await agent("press", keys="Tab")
+        assert reply.startswith("ERROR") and "A dialog is open" in reply
+        await dialogs[0].accept()
+        assert await agent("wait") == "Clicked."
+        assert await agent.page.locator("#answer").inner_text() == "true"
+        assert await agent("press", keys="Tab") == "Pressed."
+        lines = (await agent("script")).splitlines()
+        click = next(i for i, line in enumerate(lines) if ".click(" in line)
+        assert '.once("dialog", ' in lines[click - 1]
+
+    with_agent(tmp_path, test)
+
+
+def test_replies_before_a_long_text_is_typed(tmp_path, monkeypatch):
+    monkeypatch.setattr(server, "_REPLY_WITHIN", 0.5)
+
+    async def test(agent):
+        reply = await agent("fill", target="#name", text="A long text to type.")
+        assert "still going on" in reply
+        reply = await agent("press", keys="Enter")
+        assert reply.startswith("ERROR") and "Typing is still going on" in reply
+        while "still going on" in (reply := await agent("wait")):
+            pass
+        assert reply == "Filled in."
+        value = await agent.page.locator("#name").input_value()
+        assert value == "A long text to type."
+
+    with_agent(tmp_path, test, speed=2)
+
+
+def test_tells_about_new_pages_and_tabs(tmp_path, monkeypatch):
+    monkeypatch.setattr(server, "_REACT", 1)  # Even if the computer is busy.
+
+    async def test(agent):
+        reply = await agent("click", target="text=Tab")
+        assert f"A new tab opened: {agent.url}next?tab" in reply
+        reply = await agent("scroll", notches=1)
+        assert "Which tab?" in reply and "next?tab" in reply
+        reply = await agent("click", target="text=Next", tab=agent.url)
+        assert reply == f"Clicked. The page is now {agent.url}next"
+        assert "Moved" in await agent("move", target="p", tab="?tab")
+
+    with_agent(tmp_path, test)
+
+
+def test_tells_about_late_tabs_in_the_next_reply(tmp_path, monkeypatch):
+    monkeypatch.setattr(server, "_REACT", 0)
+
+    async def test(agent):
+        await agent.page.evaluate("""() => {
+            document.querySelector("#far").onclick = () =>
+                setTimeout(() => open("/next?late"), 500);
+        }""")
+        assert await agent("click", target="#far") == "Clicked."
+        await asyncio.sleep(1.5)
+        reply = await agent("move", target="p", tab="late")
+        assert reply == f"Moved there. A new tab opened: {agent.url}next?late"
+        assert "context.pages[-1]" in await agent("script")
+        assert await agent("move", target="p", tab="late") == "Moved there."
+
+    with_agent(tmp_path, test)
+
+
+def test_reports_that_there_is_no_browser():
+    @asynccontextmanager
+    async def open_browser():
+        async with async_playwright() as p:
+            yield Browser(p, "http://127.0.0.1:9")
+
+    async def main():
+        async with Client(build(open_browser)) as client:
+            result = await client.call_tool("press", {"keys": "Enter"})
+            assert result.is_error
+            assert "no Chrome to control" in result.content[0].text
+
+    asyncio.run(main())
+
+
+def test_the_script_does_the_same_again(tmp_path, monkeypatch):
+    async def test(agent):
+        page = agent.page
+        await agent("fill", target="#name", text='Ada "Countess"')
+        await agent("click", target='role=button[name="Inner"]')
+        await asyncio.sleep(0.3)
+        await page.goto(f"{agent.url}next?other")
+        await asyncio.sleep(0.3)
+        await page.goto(agent.url)
+        await agent("select", target="#size", option="Large")
+        await agent("click", target="text=Tab")
+        await agent("press", keys="End", tab="next?tab")
+        script = await agent("script")
+        assert "show_cursor=True" in script and "seed" not in script
+
+        # Everything but the last tab is still there to be looked at.
+        process = await asyncio.create_subprocess_exec(
+            sys.executable, "-c", script, stderr=asyncio.subprocess.PIPE
+        )
+        _, errors = await asyncio.wait_for(process.communicate(), 60)
+        assert process.returncode == 0, errors.decode() + script
+        urls = [page.url for page in page.context.pages]
+        assert urls == [agent.url, f"{agent.url}next?tab"] * 2, script
+        assert await page.context.pages[2].locator("#size").input_value() == "Large"
+        assert script.count("goto(") == 2, script
+
+    monkeypatch.setattr(server, "_CAUSED", 0.2)
+    with_agent(tmp_path, test, show_cursor=True)
+
+
+def test_a_seed_gives_the_same_person():
+    first, second = (Browser(None, "", seed=4)._person for _ in range(2))
+    assert first == second != Browser(None, "", seed=5)._person

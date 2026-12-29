@@ -1,6 +1,6 @@
 [project]
 name = "humanhands"
-version = "0.2.0"
+version = "0.3.0"
 description = "State-of-the-art human-like mouse and keyboard control, for Playwright and the desktop"
 readme = "README.md"
 license = "MIT AND CC-BY-4.0"
@@ -24,6 +24,10 @@ dependencies = ["humankeys>=0.1.1,<0.2", "humanpath>=0.2,<0.3"]
 
 [project.optional-dependencies]
 desktop = ["pynput>=1.8"]
+mcp = ["mcp>=2.4,<3; python_version >= '3.11'", "playwright>=1.50"]
+
+[project.scripts]
+humanhands-mcp = "humanhands.server:main"
 
 [[project.authors]]
 name = "gsscala"
@@ -39,7 +43,7 @@ requires = ["uv_build>=0.12.10,<0.13.0"]
 build-backend = "uv_build"
 
 [dependency-groups]
-dev = ["playwright>=1.50", "pytest>=7.4,<9", "ruff>=0.16.6"]
+dev = ["mcp>=2.4,<3; python_version >= '3.11'", "playwright>=1.50", "pytest>=7.4,<9", "ruff>=0.16.6"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
