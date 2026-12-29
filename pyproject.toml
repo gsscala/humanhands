@@ -1,6 +1,6 @@
 [project]
 name = "humanhands"
-version = "0.1.0"
+version = "0.1.1"
 description = "One simulated person who moves, clicks, scrolls, and types like real people, on the desktop or in Playwright"
 readme = "README.md"
 license = "MIT AND CC-BY-4.0"

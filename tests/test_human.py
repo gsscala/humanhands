@@ -297,6 +297,41 @@ def test_drags_between_elements(device):
     assert 500 <= x <= 540 and 300 <= y <= 340
 
 
+def test_drags_from_an_element_to_a_point(device):
+    source = {"x": 100, "y": 100, "width": 20, "height": 20}
+    human(device).drag(source, (500, 300), 40)
+    down = next(i for i, entry in enumerate(device.log) if entry[1] == "button_down")
+    x, y = device.log[down - 1][2]
+    assert 100 <= x <= 120 and 100 <= y <= 120
+    x, y = device.position()
+    assert abs(x - 500) <= 20 and abs(y - 300) <= 20
+
+
+@pytest.mark.parametrize("ends", [(300, 780), (5000, 5490), (5490, 5000), (-900, -500)])
+def test_scrolls_until_both_ends_of_a_drag_are_visible(device, ends):
+    for seed in range(20):
+        page = Page()
+        source, target = ({"x": 90, "y": y, "width": 20, "height": 20} for y in ends)
+        human(page, seed).drag(source, target)
+        assert "scroll" not in page.names()[page.names().index("button_down") :]
+        assert all(0 <= page.locate(end)["y"] + 10 <= 600 for end in (source, target))
+        assert abs(page.position()[1] - page.locate(target)["y"] - 10) <= 10
+
+
+def test_impossible_drags_do_nothing(device):
+    near, far = ({"x": 0, "y": y, "width": 20, "height": 20} for y in (100, 5000))
+    for source, target, size, error, message in (
+        (near, far, None, ValueError, "into view together"),
+        ((5, 5), far, 20, ValueError, "out of sight"),
+        (near, (5, 5), None, TypeError, "needs a size"),
+        (near, near, 20, TypeError, "measured"),
+    ):
+        page = Page()
+        with pytest.raises(error, match=message):
+            human(page).drag(source, target, size)
+        assert not page.log
+
+
 def test_nothing_stays_down_after_a_cancellation():
     class Async(Recorder):
         def __getattr__(self, name):
@@ -315,9 +350,12 @@ def test_nothing_stays_down_after_a_cancellation():
             await task
 
     asyncio.run(main())
-    assert ("key_down", ("Shift",)) in [entry[1:] for entry in device.log]
-    assert ("key_down", ("t",)) not in [entry[1:] for entry in device.log]
-    assert not device.still_down()
+    assert [(name, *arguments) for _, name, arguments in device.log] == [
+        ("key_down", "Control"),
+        ("key_down", "Shift"),
+        ("key_up", "Shift"),
+        ("key_up", "Control"),
+    ]
 
 
 def test_points_need_a_size_and_elements_do_not(device):

@@ -71,6 +71,34 @@ def test_scrolls_to_what_is_out_of_sight(page):
     assert sum(entry[0] == "wheel" for entry in log) > 20
 
 
+def test_drags_to_what_is_out_of_sight(page):
+    page.evaluate("""() => {
+        for (const [id, top] of [["from", 600], ["to", 1000]])
+            document.body.insertAdjacentHTML("beforeend", `<div id="${id}" style="
+                position: absolute; left: 90px; top: ${top}px; width: 60px;
+                height: 60px; user-select: none">${id}</div>`);
+        for (const type of ["mousedown", "mouseup"])
+            addEventListener(type, (e) => log.push([type, e.target.id]));
+    }""")
+    me = Human(page, person(), rng=random.Random(3))
+    me.drag(page.locator("#from"), page.locator("#to"))
+    log = page.evaluate("log")
+    assert ["mousedown", "from"] in log and ["mouseup", "to"] in log
+
+
+def test_a_seed_repeats_everything(page):
+    page.evaluate("""() => {
+        window.path = [];
+        addEventListener("mousemove", (e) => path.push([e.clientX, e.clientY]));
+    }""")
+    paths = []
+    for _ in range(2):
+        page.evaluate("path.length = 0")
+        Human(page, rng=random.Random(5)).move((400, 300), 20)
+        paths.append(page.evaluate("path")[:3])
+    assert paths[0] == paths[1]
+
+
 def test_double_click_selects_a_word(page):
     me = Human(page, person(), rng=random.Random(3))
     me.click(page.locator("#word"), count=2)

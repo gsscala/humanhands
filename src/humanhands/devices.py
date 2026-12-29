@@ -8,9 +8,9 @@ from typing import Any
 from .actions import NOTCH, Button, Point
 
 
-def wrap(target: Any) -> Any:
+def wrap(target: Any, rng: random.Random) -> Any:
     """Turn a Playwright page into a device, and leave devices alone."""
-    return target if hasattr(target, "button_down") else PlaywrightDevice(target)
+    return target if hasattr(target, "button_down") else PlaywrightDevice(target, rng)
 
 
 class PlaywrightDevice:
@@ -20,10 +20,10 @@ class PlaywrightDevice:
     should not be moved by other means.
     """
 
-    def __init__(self, page: Any) -> None:
+    def __init__(self, page: Any, rng: random.Random) -> None:
         self._page = page
         width, height = self.viewport() or (1280, 720)
-        self._position = random.uniform(0, width), random.uniform(0, height)
+        self._position = rng.uniform(0, width), rng.uniform(0, height)
 
     def position(self) -> Point:
         return self._position

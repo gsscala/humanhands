@@ -60,7 +60,7 @@ await me.click(page.get_by_role("button"))
 | --- | --- |
 | `move(target, size)` | Moves to an element, or to a point given its size |
 | `click(target, size, button="left", count=1)` | Clicks a target, or where the pointer is; `count=2` double-clicks |
-| `drag(source, target, size)` | Drags from one element or point to another |
+| `drag(source, target, size)` | Drags from one element or point to another. `size` is that of the points |
 | `scroll(notches, sideways=False)` | Turns the wheel down, or up if negative; a notch is about 100 pixels |
 | `browse(notches)` | Reads on for that many notches, with pauses and sometimes going back |
 | `type(text, wpm=None, typos=0)` | Types a text; `typos=1` mistypes and corrects as often as the person did |

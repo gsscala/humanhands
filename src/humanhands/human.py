@@ -22,9 +22,9 @@ class _Base:
         *,
         rng: random.Random | None = None,
     ) -> None:
+        rng = rng or random.Random()
         self.person = person or Person.sample(rng=rng)
-        performer = self._performer(wrap(device))
-        self._hands = Hands(performer, self.person, rng or random.Random())
+        self._hands = Hands(self._performer(wrap(device, rng)), self.person, rng)
 
 
 class Human(_Base):
@@ -54,7 +54,7 @@ class Human(_Base):
         finish(self._hands.click(target, size, button, count))
 
     def drag(self, source: Any, target: Any, size: Size | None = None) -> None:
-        """Drag from one element or point to another."""
+        """Drag from one element or point to another. ``size`` is that of the points."""
         finish(self._hands.drag(source, target, size))
 
     def scroll(self, notches: int, *, sideways: bool = False) -> None:
@@ -95,7 +95,7 @@ class AsyncHuman(_Base):
         await self._hands.click(target, size, button, count)
 
     async def drag(self, source: Any, target: Any, size: Size | None = None) -> None:
-        """Drag from one element or point to another."""
+        """Drag from one element or point to another. ``size`` is that of the points."""
         await self._hands.drag(source, target, size)
 
     async def scroll(self, notches: int, *, sideways: bool = False) -> None:

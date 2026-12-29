@@ -39,9 +39,9 @@ class Performer:
                 passing = following and action.name == following.name == "move"
                 if passing and delay < -_LATE:
                     continue  # Catch up instead of stretching the movement.
+                await self.wait(max(0.0, delay))
                 if action.name in _UNDO:
                     held.append(action)
-                await self.wait(max(0.0, delay))
                 await self._do(action)
                 # Only now is it released, so that a failed release is tried again.
                 held = [other for other in held if not _releases(action, other)]
