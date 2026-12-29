@@ -223,7 +223,9 @@ def test_reports_that_there_is_no_browser():
         async with Client(build(open_browser)) as client:
             result = await client.call_tool("press", {"keys": "Enter"})
             assert result.is_error
-            assert "no Chrome to control" in result.content[0].text
+            text = result.content[0].text
+            assert "no Chrome to control" in text
+            assert "--remote-debugging-port=9 " in text
 
     asyncio.run(main())
 

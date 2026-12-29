@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.1
+
+- When there is no Chrome to control, the MCP server says how to start one on the port in
+  `--cdp-url`. It always said 9222.
+- On Python 3.10, or without the `mcp` extra, it says which command works.
+- Tested on Python 3.15.
+
 ## 0.4.0
 
 - `click`, `move`, and `drag` scroll lists, panels, and iframes inside the page to what is

@@ -1,0 +1,35 @@
+name: Install
+
+# Installs what is on PyPI the way a new user does, with nothing from this repository.
+
+on:
+  workflow_dispatch:
+  workflow_run:
+    workflows: [Publish to PyPI]
+    types: [completed]
+  push:
+    branches: [main]
+    paths: [tools/check_install.py, .github/workflows/install.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+      - run: uv run --no-project --python 3.13 tools/check_install.py
+      - name: Add the skill to an empty project
+        run: |
+          cd "$(mktemp -d)"
+          npx -y skills add gsscala/humanhands -y
+          test -s .agents/skills/humanhands/SKILL.md

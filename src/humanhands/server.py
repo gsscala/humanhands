@@ -14,6 +14,7 @@ import time
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager, suppress
 from typing import Any, Literal
+from urllib.parse import urlsplit
 
 from .human import AsyncHuman
 from .people import Person
@@ -40,7 +41,7 @@ If several tabs are open, say which one with `tab`, a part of its address or tit
 
 _NO_CHROME = """\
 There is no Chrome to control at {url}. Somebody has to start it with a profile of its own:
-google-chrome --remote-debugging-port=9222 --user-data-dir=$HOME/.humanhands-chrome
+google-chrome --remote-debugging-port={port} --user-data-dir=$HOME/.humanhands-chrome
 (on a Mac, "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" instead of
 google-chrome)."""
 
@@ -265,7 +266,8 @@ class Browser:
         try:
             self._browser = await self._playwright.chromium.connect_over_cdp(self._url)
         except Exception as error:
-            raise Problem(_NO_CHROME.format(url=self._url)) from error
+            port = urlsplit(self._url).port or 9222
+            raise Problem(_NO_CHROME.format(url=self._url, port=port)) from error
         self._humans.clear()
         self._dialogs.clear()
         for context in self._browser.contexts:
@@ -522,7 +524,11 @@ def main() -> None:
     from . import __version__
 
     parser = argparse.ArgumentParser(prog="humanhands-mcp", description=__doc__)
-    parser.add_argument("--cdp-url", default="http://127.0.0.1:9222")
+    parser.add_argument(
+        "--cdp-url",
+        default="http://127.0.0.1:9222",
+        help="the Chrome to use, which has to be running (default: %(default)s)",
+    )
     parser.add_argument("--wpm", type=float, help="how fast the person types")
     parser.add_argument("--seed", type=int, help="use the same person every time")
     parser.add_argument("--speed", type=float, default=1.0, help="2 is twice as fast")
@@ -530,14 +536,21 @@ def main() -> None:
     parser.add_argument("--version", action="version", version=__version__)
     options = parser.parse_args()
     if sys.version_info < (3, 11):
-        parser.error("this needs Python 3.11 or later")
+        parser.error(
+            "the MCP server needs Python 3.11 or later, and this is "
+            f"{sys.version_info[0]}.{sys.version_info[1]}. With uv: "
+            "uvx --python 3.13 --from 'humanhands[mcp]' humanhands-mcp"
+        )
     if options.speed <= 0:
         parser.error("--speed has to be positive")
     try:
         import mcp  # noqa: F401
         from playwright.async_api import async_playwright
     except ModuleNotFoundError as error:
-        parser.error(f"{error.name} is missing: pip install 'humanhands[mcp]'")
+        parser.error(
+            f"{error.name} is missing. Install 'humanhands[mcp]', or with uv: "
+            "uvx --from 'humanhands[mcp]' humanhands-mcp"
+        )
 
     @asynccontextmanager
     async def open_browser() -> AsyncIterator[Browser]:

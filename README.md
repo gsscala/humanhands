@@ -50,6 +50,10 @@ need [uv](https://docs.astral.sh/uv/) and Node.
    }
    ```
 
+   humanhands uses the Chrome you started, so there is no `playwright install` to run. The
+   server needs Python 3.11 or later. If uv picks an older one, add `--python 3.13` after
+   `uvx`.
+
 3. Optionally, add the skill that teaches your agent to use its hands well:
 
    ```console
