@@ -205,7 +205,9 @@ def test_tells_about_late_tabs_in_the_next_reply(tmp_path, monkeypatch):
         await asyncio.sleep(1.5)
         reply = await agent("move", target="p", tab="late")
         assert reply == f"Moved there. A new tab opened: {agent.url}next?late"
-        assert "context.pages[-1]" in await agent("script")
+        script = await agent("script")
+        assert "expect_page() as opened:\n        me.click(" in script
+        assert "    page2 = opened.value\n" in script
         assert await agent("move", target="p", tab="late") == "Moved there."
 
     with_agent(tmp_path, test)
@@ -247,6 +249,10 @@ def test_the_script_does_the_same_again(tmp_path, monkeypatch):
         )
         _, errors = await asyncio.wait_for(process.communicate(), 60)
         assert process.returncode == 0, errors.decode() + script
+        for _ in range(50):  # This connection can hear of them later.
+            if len(page.context.pages) == 4:
+                break
+            await asyncio.sleep(0.1)
         urls = [page.url for page in page.context.pages]
         assert urls == [agent.url, f"{agent.url}next?tab"] * 2, script
         assert await page.context.pages[2].locator("#size").input_value() == "Large"

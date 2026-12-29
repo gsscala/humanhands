@@ -28,19 +28,23 @@ class Transcript:
     def __bool__(self) -> bool:
         return self._acted
 
-    def open(self, page: Any, url: str, *, by_itself: bool) -> bool:
-        """Start using a tab, unless it already is in use. An action may have opened it."""
+    def open(self, page: Any, url: str, opener: int | None) -> bool:
+        """Start using a tab, unless it already is in use.
+
+        ``opener`` is the number of the action that opened it, as ``add`` returned it.
+        """
         if page in self._numbers:
             return False
         number = str(len(self._numbers) + 1) if self._numbers else ""
-        if by_itself:
-            self._lines += [
-                "context.pages[0].wait_for_timeout(1000)  # For the new tab to open",
-                f"page{number} = context.pages[-1]",
-            ]
-        else:
+        if opener is None or self._lines[opener].startswith("with "):
             self._lines += [f"page{number} = context.new_page()"]
             self._lines += [f"page{number}.goto({url!r})"]
+        else:
+            self._lines[opener] = (
+                "with context.expect_page() as opened:\n"
+                f"        {self._lines[opener]}\n"
+                f"    page{number} = opened.value"
+            )
         self._lines += [f"me{number} = Human(page{number}, person{self._options})"]
         self._numbers[page] = number
         return True
@@ -48,10 +52,12 @@ class Transcript:
     def go(self, page: Any, url: str) -> None:
         self._lines.append(f"page{self._numbers[page]}.goto({url!r})")
 
-    def add(self, page: Any, action: str, arguments: list[str]) -> None:
+    def add(self, page: Any, action: str, arguments: list[str]) -> int:
+        """Write an action down, and return its number."""
         self._acted = True
         number = self._numbers[page]
         self._lines.append(f"me{number}.{action}({', '.join(arguments)})")
+        return len(self._lines) - 1
 
     def expect_dialog(self, page: Any) -> None:
         """Answer the dialog that the next action opens. Nobody told us how it was."""

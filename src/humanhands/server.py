@@ -74,7 +74,8 @@ class Browser:
         self.transcript = Transcript(url, wpm, seed, options)
         self._browser: Any = None
         self._humans: dict[Any, AsyncHuman] = {}
-        self._opened: set[Any] = set()  # Tabs that an action of ours opened.
+        self._openers: dict[Any, int] = {}  # The actions that opened tabs.
+        self._last: int | None = None  # The number of the last action, if it worked.
         self._untold: list[Any] = []  # Those that the agent does not know of yet.
         self._moved: dict[
             Any, str
@@ -167,7 +168,7 @@ class Browser:
         found = [await self._find(page, target) for target in targets]
 
         moved = self._moved.pop(page, None)
-        new = self.transcript.open(page, page.url, by_itself=page in self._opened)
+        new = self.transcript.open(page, page.url, self._openers.get(page))
         if moved and not new:
             self.transcript.go(page, moved)
         written = [
@@ -183,12 +184,16 @@ class Browser:
             frame.locator(t) for (frame, _), t in zip(found, targets, strict=True)
         ]
         method = getattr(self._humans[page], action)
+        known = set(self._pages())
+        self._last = None
         try:
             await method(*elements, *arguments, **options)
             if page in self._dialogs:
                 self.transcript.expect_dialog(page)
                 del self._dialogs[page]
-            self.transcript.add(page, action, written)
+            self._last = self.transcript.add(page, action, written)
+            for new in set(self._pages()) - known:
+                self._openers[new] = self._last
             await asyncio.sleep(_REACT)
         finally:
             self._finished = time.monotonic()
@@ -244,7 +249,8 @@ class Browser:
     def _note_tab(self, page: Any) -> None:
         self._watch(page)
         if self._is_ours():
-            self._opened.add(page)
+            if self._last is not None:
+                self._openers[page] = self._last
             self._untold.append(page)
 
     def _watch(self, page: Any) -> None:

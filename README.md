@@ -71,6 +71,15 @@ script. Add `--show-cursor`, `--speed 2`, `--wpm 80`, or `--seed 1` (always the 
 to the arguments if you like. Any program on your computer can control a Chrome that was
 started this way, so close it when you are done.
 
+### With a coding agent
+
+A skill teaches agents such as Claude Code to write humanhands scripts, use the MCP server,
+and record demos:
+
+```console
+npx skills add gsscala/humanhands
+```
+
 ### On the desktop
 
 There are no elements to measure, so say where something is and how large:
