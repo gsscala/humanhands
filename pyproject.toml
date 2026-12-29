@@ -1,6 +1,6 @@
 [project]
 name = "humanhands"
-version = "0.1.1"
+version = "0.1.2"
 description = "State-of-the-art human-like mouse and keyboard control, for Playwright and the desktop"
 readme = "README.md"
 license = "MIT AND CC-BY-4.0"
@@ -20,7 +20,7 @@ classifiers = [
     "Typing :: Typed",
 ]
 requires-python = ">=3.10"
-dependencies = ["humankeys>=0.1,<0.2", "humanpath>=0.2,<0.3"]
+dependencies = ["humankeys>=0.1.1,<0.2", "humanpath>=0.2,<0.3"]
 
 [project.optional-dependencies]
 desktop = ["pynput>=1.8"]

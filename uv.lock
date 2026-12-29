@@ -133,7 +133,7 @@ wheels = [
 
 [[package]]
 name = "humanhands"
-version = "0.1.1"
+version = "0.1.2"
 source = { editable = "." }
 dependencies = [
     { name = "humankeys" },
@@ -154,7 +154,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "humankeys", specifier = ">=0.1,<0.2" },
+    { name = "humankeys", specifier = ">=0.1.1,<0.2" },
     { name = "humanpath", specifier = ">=0.2,<0.3" },
     { name = "pynput", marker = "extra == 'desktop'", specifier = ">=1.8" },
 ]
@@ -169,11 +169,11 @@ dev = [
 
 [[package]]
 name = "humankeys"
-version = "0.1.0"
+version = "0.1.1"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/83/09/dfa824eeaa803dc2d1f236fdfe9110ab8b62377365a4c0a364f1b5a43487/humankeys-0.1.0.tar.gz", hash = "sha256:a387a6ffbb663c928fcae541b73ade993628e703349b2ab3ff2dae0aa96b26bc", size = 979347, upload-time = "2026-12-29T03:30:56.759Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/a0/56/58c72a2b0b7e88ceb383e7337d3d2c3a0fe9295004f3eca183c84f6a104c/humankeys-0.1.1.tar.gz", hash = "sha256:f3cdf9ffa3a9ec22e4892489309c040cf8b3b5ea0f68bb4fad93c1c205593efe", size = 977779, upload-time = "2026-12-29T05:42:17.224Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/42/4b/cde46652e8b53052566e2d386cd1778cbbaa008288fd7362fe467ba235aa/humankeys-0.1.0-py3-none-any.whl", hash = "sha256:08b6d7752bef941e0759a4c5a29714bd6149fc6c823227b09d164a224ad512d3", size = 976623, upload-time = "2026-12-29T03:30:55.325Z" },
+    { url = "https://files.pythonhosted.org/packages/68/31/44de3efaa0368238d6dba1ae4dfb90c095fb70226c33536cd8b6f7ee2d7c/humankeys-0.1.1-py3-none-any.whl", hash = "sha256:4590e4cbb02da3f3681032a69f7d12709220162329286b40da25770315c28bca", size = 975146, upload-time = "2026-12-29T05:42:15.699Z" },
 ]
 
 [[package]]
