@@ -1,0 +1,25 @@
+{
+  "specVersion": "1.0",
+  "host": {
+    "displayName": "Humanhands",
+    "identifier": "humanhands.gsscala.com"
+  },
+  "entries": [
+    {
+      "identifier": "urn:air:humanhands.gsscala.com:mcp:humanhands",
+      "type": "application/mcp-server+json",
+      "data": {
+        "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+        "name": "io.github.gsscala/humanhands",
+        "title": "Humanhands",
+        "description": "Mouse, wheel, and keyboard input for Chrome with Playwright Python session export.",
+        "version": "0.4.3",
+        "websiteUrl": "https://humanhands.gsscala.com/",
+        "repository": {
+          "url": "https://github.com/gsscala/humanhands",
+          "source": "github"
+        }
+      }
+    }
+  ]
+}
