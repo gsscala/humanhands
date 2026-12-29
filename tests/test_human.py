@@ -358,6 +358,20 @@ def test_nothing_stays_down_after_a_cancellation():
     ]
 
 
+def test_a_seed_repeats_everything_on_a_playwright_page(device):
+    class PlaywrightPage:
+        viewport_size = {"width": 1280, "height": 720}
+        mouse = device
+
+    paths = []
+    for _ in range(2):
+        device.log.clear()
+        device.now = 0.0
+        Human(PlaywrightPage(), rng=random.Random(5)).move((400, 300), 20)
+        paths.append(list(device.log))
+    assert paths[0] == paths[1]
+
+
 def test_points_need_a_size_and_elements_do_not(device):
     with pytest.raises(TypeError, match="needs a size"):
         human(device).click((5, 5))

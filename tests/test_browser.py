@@ -86,19 +86,6 @@ def test_drags_to_what_is_out_of_sight(page):
     assert ["mousedown", "from"] in log and ["mouseup", "to"] in log
 
 
-def test_a_seed_repeats_everything(page):
-    page.evaluate("""() => {
-        window.path = [];
-        addEventListener("mousemove", (e) => path.push([e.clientX, e.clientY]));
-    }""")
-    paths = []
-    for _ in range(2):
-        page.evaluate("path.length = 0")
-        Human(page, rng=random.Random(5)).move((400, 300), 20)
-        paths.append(page.evaluate("path")[:3])
-    assert paths[0] == paths[1]
-
-
 def test_double_click_selects_a_word(page):
     me = Human(page, person(), rng=random.Random(3))
     me.click(page.locator("#word"), count=2)
