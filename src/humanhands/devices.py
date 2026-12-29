@@ -5,7 +5,7 @@ from __future__ import annotations
 import random
 from typing import Any
 
-from .actions import Button, Point
+from .actions import NOTCH, Button, Point
 
 
 def wrap(target: Any) -> Any:
@@ -46,7 +46,7 @@ class PlaywrightDevice:
         return self._page.mouse.up(button=button, click_count=count)
 
     def scroll(self, right: int, down: int) -> Any:
-        return self._page.mouse.wheel(100 * right, 100 * down)
+        return self._page.mouse.wheel(NOTCH * right, NOTCH * down)
 
     def key_down(self, key: str) -> Any:
         return self._page.keyboard.down(key)

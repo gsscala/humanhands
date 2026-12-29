@@ -9,7 +9,7 @@ import humankeys
 import humanpath
 import humanpath.scrolling
 
-from .actions import Action, Button, Plan, Point, duration, then
+from .actions import Action, Button, Plan, Point, Size, duration, then
 from .keys import parse_shortcut
 from .people import Person
 
@@ -30,7 +30,7 @@ class Planner:
         self,
         start: Point,
         target: Point | Sequence[Point],
-        size: float | tuple[float, float],
+        size: Size,
     ) -> Plan:
         path = humanpath.generate(
             start, target, size, tempo=self.person.mouse_tempo, rng=self._rng
@@ -49,9 +49,7 @@ class Planner:
             now += hold + self._rng.uniform(*_DOUBLE_CLICK_GAP)
         return plan
 
-    def drag(
-        self, start: Point, target: Point, size: float | tuple[float, float]
-    ) -> Plan:
+    def drag(self, start: Point, target: Point, size: Size) -> Plan:
         """Move with the left button down."""
         press, release = self._rng.sample(self.person.clicks, 2)
         plan = [Action(press.wait, "button_down", ("left", 1))]

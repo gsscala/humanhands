@@ -7,6 +7,8 @@ import pytest
 
 from humanhands import AsyncHuman, Human, Person
 from humanhands.keys import parse_shortcut
+from humanhands.performing import BlockingPerformer, finish
+from humanhands.planning import Planner
 
 
 class Recorder:
@@ -38,6 +40,15 @@ class Recorder:
 
     def names(self):
         return [name for _, name, _ in self.log if name != "move"]
+
+    def still_down(self):
+        down = set()
+        for _, name, arguments in self.log:
+            if name.endswith("_down"):
+                down.add(arguments)
+            elif name.endswith("_up"):
+                down.discard(arguments)
+        return down
 
 
 @pytest.fixture
@@ -179,18 +190,12 @@ def test_nothing_stays_down_after_an_interruption(device):
                 action(human(device, step))
             except KeyboardInterrupt:
                 pass
-            down = set()
-            for _, name, arguments in device.log:
-                if name.endswith("_down"):
-                    down.add(arguments)
-                elif name.endswith("_up"):
-                    down.discard(arguments)
-            assert not down
+            assert not device.still_down()
 
 
 def test_late_movements_catch_up(device, monkeypatch):
     me = human(device)
-    plan = me._plan.move((0, 0), (900, 500), 40)
+    plan = Planner(me.person, random.Random(1)).move((0, 0), (900, 500), 40)
     original = Recorder.__getattr__
 
     def slow(self, name):
@@ -203,7 +208,7 @@ def test_late_movements_catch_up(device, monkeypatch):
         return act_slowly
 
     monkeypatch.setattr(Recorder, "__getattr__", slow)
-    me._perform(plan)
+    finish(BlockingPerformer(device).perform(plan))
     assert len(device.log) < len(plan) / 2
     assert device.log[-1][2] == plan[-1].arguments
     assert device.now < plan[-1].time + 0.1
@@ -244,6 +249,75 @@ def test_a_seed_gives_the_same_person():
     assert first == second
     people = [Person.sample(wpm=80, rng=random.Random(i)) for i in range(20)]
     assert median(p.typist.wpm for p in people) == pytest.approx(80, rel=0.1)
+
+
+class Page(Recorder):
+    """A page 600 pixels high, with elements further down or up."""
+
+    def __init__(self, stuck=False):
+        super().__init__()
+        self.stuck = stuck
+
+    def viewport(self):
+        return 800, 600
+
+    def locate(self, element):
+        turned = sum(entry[2][1] for entry in self.log if entry[1] == "scroll")
+        y = element["y"] - (0 if self.stuck else 100 * turned)
+        return {**element, "y": y}
+
+
+@pytest.mark.parametrize("y", [5000, -3000])
+def test_scrolls_to_elements_out_of_sight(device, y):
+    page = Page()
+    button = {"x": 100, "y": y, "width": 80, "height": 30}
+    human(page).click(button)
+    top = page.locate(button)["y"]
+    assert 0 <= top <= 600
+    assert 100 <= page.position()[0] <= 180
+    assert top <= page.position()[1] <= top + 30
+    assert page.names()[-2:] == ["button_down", "button_up"]
+
+
+def test_gives_up_on_elements_that_stay_out_of_sight(device):
+    page = Page(stuck=True)
+    with pytest.raises(ValueError, match="scrolled into view"):
+        human(page).click({"x": 0, "y": 5000, "width": 9, "height": 9})
+    assert set(page.names()) == {"scroll"}
+
+
+def test_drags_between_elements(device):
+    source = {"x": 100, "y": 100, "width": 20, "height": 20}
+    target = {"x": 500, "y": 300, "width": 40, "height": 40}
+    human(device).drag(source, target)
+    down = next(i for i, entry in enumerate(device.log) if entry[1] == "button_down")
+    x, y = device.log[down - 1][2]
+    assert 100 <= x <= 120 and 100 <= y <= 120
+    x, y = device.position()
+    assert 500 <= x <= 540 and 300 <= y <= 340
+
+
+def test_nothing_stays_down_after_a_cancellation():
+    class Async(Recorder):
+        def __getattr__(self, name):
+            async def acting(*arguments):
+                self.log.append((0, name, arguments))
+                if arguments == ("Shift",) and name == "key_down":
+                    asyncio.current_task().cancel()
+
+            return acting
+
+    device = Async()
+
+    async def main():
+        task = asyncio.ensure_future(AsyncHuman(device).press("ctrl+shift+t"))
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+    asyncio.run(main())
+    assert ("key_down", ("Shift",)) in [entry[1:] for entry in device.log]
+    assert ("key_down", ("t",)) not in [entry[1:] for entry in device.log]
+    assert not device.still_down()
 
 
 def test_points_need_a_size_and_elements_do_not(device):

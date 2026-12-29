@@ -5,7 +5,10 @@ from __future__ import annotations
 from collections.abc import Iterable
 from typing import Any, Literal, NamedTuple, Protocol
 
+NOTCH = 100  # Pixels that a page scrolls per notch of the wheel.
+
 Point = tuple[float, float]
+Size = float | tuple[float, float]  # A diameter, or a width and a height.
 Button = Literal["left", "right", "middle"]
 
 
