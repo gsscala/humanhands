@@ -150,12 +150,24 @@ with sync_playwright() as p:
       <h3>With an AI agent</h3>
       <p>The MCP server lets agents such as Claude Code click, type and scroll in the Chrome they are looking at. Afterwards, they can hand you the script of what they did, ready to record.</p>
       <p><a href="https://github.com/gsscala/humanhands#with-an-ai-agent">Set it up</a></p>
+      <p>For agents that write code, a skill teaches them to use humanhands: <code>npx skills add gsscala/humanhands</code></p>
     </div>
 <pre><code>"humanhands": {
   "command": "uvx",
   "args": ["--from", "humanhands[mcp]",
            "humanhands-mcp"]
 }</code></pre>
+  </div>
+  <div class="row">
+    <div>
+      <h3>Recording a demo</h3>
+      <p>Playwright doesn't move the real pointer, so <code>show_cursor</code> draws one in the page. <code>speed</code> applies to everything, pauses included, and can be changed along the way.</p>
+    </div>
+<pre><code>me = Human(page, speed=2, show_cursor=True)
+me.fill(name, "Ada Lovelace", typos=1)
+
+me.speed = 6  # For the long text
+me.fill(cover_letter, text)</code></pre>
   </div>
   <div class="row">
     <div>
