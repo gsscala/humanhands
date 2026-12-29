@@ -2,6 +2,7 @@ import asyncio
 import random
 import time
 from statistics import median
+from types import SimpleNamespace
 
 import pytest
 
@@ -359,15 +360,12 @@ def test_nothing_stays_down_after_a_cancellation():
 
 
 def test_a_seed_repeats_everything_on_a_playwright_page(device):
-    class PlaywrightPage:
-        viewport_size = {"width": 1280, "height": 720}
-        mouse = device
-
+    page = SimpleNamespace(viewport_size={"width": 1280, "height": 720}, mouse=device)
     paths = []
     for _ in range(2):
         device.log.clear()
         device.now = 0.0
-        Human(PlaywrightPage(), rng=random.Random(5)).move((400, 300), 20)
+        Human(page, rng=random.Random(5)).move((400, 300), 20)
         paths.append(list(device.log))
     assert paths[0] == paths[1]
 
