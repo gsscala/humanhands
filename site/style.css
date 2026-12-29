@@ -266,7 +266,7 @@ h1 {
 .door text { fill: var(--on-pink); font: 28px var(--mono); text-anchor: middle; }
 .own { max-width: calc(46rem + 2 * var(--edge)); padding: 3rem var(--edge) 0; font-size: 1.1875rem; }
 
-.usage, .limits { padding: 6rem var(--edge) 0; }
+.usage, .proof { padding: 6rem var(--edge) 0; }
 .row { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 1.25rem 5rem; align-items: start; margin-top: 2.5rem; }
 .row p { margin-top: 0.5rem; }
 .all { margin-top: 4rem; }
@@ -278,8 +278,12 @@ tbody th, td { padding: 0.65rem 0; vertical-align: baseline; }
 tbody th { width: 27rem; padding-right: 1.5rem; }
 tbody th::before { content: ""; display: inline-block; width: 0.625rem; height: 0.625rem; margin-right: 0.75rem; background: var(--color); border-radius: 50%; }
 .after { margin-top: 1.25rem; }
-.limits { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 1rem 5rem; }
-.limits p + p { margin-top: 1rem; }
+.proof { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 1rem 5rem; }
+.proof table { margin-block: 1.75rem 1.25rem; font-variant-numeric: tabular-nums; }
+.proof th { width: auto; }
+.proof td, .proof thead th + th { width: 6.5rem; padding-left: 1rem; text-align: right; }
+.proof small { display: block; margin-left: 1.375rem; font-size: 0.875rem; color: var(--soft); }
+.proof td:nth-child(2) { color: var(--pink); font-weight: 700; }
 
 footer {
   display: flex;
@@ -301,7 +305,7 @@ footer p:last-child { display: flex; flex-wrap: wrap; gap: 0.25rem 1.5rem; }
   .intro { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 1rem 3rem; }
   .intro p { max-width: 30rem; }
   .install { margin: 0; }
-  .row, .limits { grid-template-columns: minmax(0, 1fr); }
+  .row, .proof { grid-template-columns: minmax(0, 1fr); }
 }
 
 @media (max-width: 47rem) {
@@ -318,12 +322,14 @@ footer p:last-child { display: flex; flex-wrap: wrap; gap: 0.25rem 1.5rem; }
   .legend { grid-column: 1; }
   .parts { grid-template-columns: minmax(0, 1fr); }
   .door.path, .door.typing { padding: 2rem var(--edge) 2.5rem; }
-  .usage, .limits { padding-top: 4.5rem; }
+  .usage, .proof { padding-top: 4.5rem; }
   pre { font-size: 0.8125rem; padding: 0.875rem 1rem; }
-  thead { display: none; }
-  tbody tr, tbody th, tbody td { display: block; width: auto; padding: 0; }
-  tbody tr { padding-block: 0.65rem; }
-  tbody td { padding-left: 1.375rem; }
+  .usage thead { display: none; }
+  .usage :is(tbody tr, tbody th, td) { display: block; width: auto; padding: 0; }
+  .usage tbody tr { padding-block: 0.65rem; }
+  .usage td { padding-left: 1.375rem; }
+  .proof tbody th { padding-right: 0; }
+  .proof td, .proof thead th + th { width: 3.75rem; padding-left: 0.5rem; }
 }
 
 @media (prefers-reduced-motion: reduce) {

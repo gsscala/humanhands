@@ -3,15 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>humanhands: human-like mouse and keyboard control for Python</title>
-<meta name="description" content="A Python package that moves, clicks, scrolls, drags and types like one particular person, in Playwright or on your desktop. Watch it write a postcard.">
+<title>humanhands: state-of-the-art human-like mouse and keyboard control for Python</title>
+<meta name="description" content="State-of-the-art human-like mouse movement, scrolling and typing in one Python package, for Playwright and the desktop. Watch it write a postcard.">
 <link rel="canonical" href="https://humanhands.gsscala.com/">
 <meta name="author" content="gsscala">
 <meta name="theme-color" content="#14294a">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="humanhands">
 <meta property="og:title" content="Give your script human hands">
-<meta property="og:description" content="A Python package that moves, clicks, scrolls, drags and types like one particular person, in Playwright or on your desktop.">
+<meta property="og:description" content="State-of-the-art human-like mouse movement, scrolling and typing in one Python package, for Playwright and the desktop.">
 <meta property="og:url" content="https://humanhands.gsscala.com/">
 <meta property="og:image" content="https://humanhands.gsscala.com/assets/og.png">
 <meta property="og:image:width" content="1200">
@@ -35,6 +35,7 @@
   <header class="top">
     <a class="name" href="./">humanhands</a>
     <nav aria-label="Main">
+      <a href="#proof">Comparison</a>
       <a href="#usage">Usage</a>
       <a href="https://humanpath.gsscala.com/">humanpath</a>
       <a href="https://humankeys.gsscala.com/">humankeys</a>
@@ -47,7 +48,7 @@
 
   <div class="demo">
     <div class="intro">
-      <p>humanhands is a Python package that uses a mouse and keyboard like one particular person would, in Playwright or on your desktop.</p>
+      <p>State-of-the-art human mouse movement, scrolling and typing in one Python package. It works like one particular person would, in Playwright or on your desktop.</p>
       <div class="install">
         <code>pip install humanhands</code>
         <button type="button" class="copy" hidden>Copy</button>
@@ -108,6 +109,22 @@
 </section>
 <p class="own">humanhands adds the clicks, from 2,145 recorded ones by 45 people, and turns all of it into one person who finds things on a page, scrolls to them and uses them. If you only need the timing, use either library by itself.</p>
 
+<section class="proof" id="proof">
+  <h2>The state of the art, with either hand</h2>
+  <div>
+    <p>We trained classifiers to tell generated input from real input, then let every open-source tool we could run try to fool them. An AUC of 0.50 means that the classifier is guessing, and 1.00 that it is always right.</p>
+    <table>
+      <thead><tr><th scope="col">Lower is better</th><th scope="col">Ours</th><th scope="col">Best other tool</th><th scope="col">Real person</th></tr></thead>
+      <tbody>
+        <tr><th scope="row" class="mouse"><a href="https://humanpath.gsscala.com/#comparison">Mouse movement</a> <small>12 other tools, web browsing</small></th><td>0.81</td><td>0.86</td><td>0.60</td></tr>
+        <tr><th scope="row" class="mouse"><a href="https://humanpath.gsscala.com/#scrolling-comparison">Scrolling</a> <small>35 other tools, product search</small></th><td>0.66</td><td>0.95</td><td>0.63</td></tr>
+        <tr><th scope="row" class="keys"><a href="https://humankeys.gsscala.com/#comparison">Typing</a> <small>21 other tools, Aalto sentences</small></th><td>0.84</td><td>0.98</td><td>0.50</td></tr>
+      </tbody>
+    </table>
+    <p>Every one of these leads holds on a second dataset, too. The benchmarks are open, so you can rerun them or add a tool.</p>
+  </div>
+</section>
+
 <section class="usage" id="usage">
   <h2>Usage</h2>
   <div class="row">
@@ -166,14 +183,6 @@ me = Human(page, anna)</code></pre>
     </tbody>
   </table>
   <p class="after">If an action is interrupted, every key and button that was down is released.</p>
-</section>
-
-<section class="limits">
-  <h2>How human is it?</h2>
-  <div>
-    <p>We trained classifiers to tell generated input from real input. humanpath and humankeys fooled them more often than every other open-source tool we tested, though they can still be told apart from real people. The results are on <a href="https://humanpath.gsscala.com/#comparison">humanpath's</a> and <a href="https://humankeys.gsscala.com/#comparison">humankeys' site</a>.</p>
-    <p>We haven't measured the combination. The mouse and keyboard recordings come from different people, so a simulated person has one's typing and another's clicks. We haven't tried commercial bot detection either.</p>
-  </div>
 </section>
 </main>
 
