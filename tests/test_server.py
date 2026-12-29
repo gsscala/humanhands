@@ -4,6 +4,7 @@ import asyncio
 import socket
 import sys
 from contextlib import asynccontextmanager
+from types import SimpleNamespace
 
 import pytest
 
@@ -328,13 +329,23 @@ def test_says_when_nothing_scrolled(tmp_path):
     with_agent(tmp_path, test)
 
 
-def test_ignores_an_empty_new_tab(tmp_path):
-    async def test(agent):
-        empty = await agent.page.context.new_page()
-        await empty.goto("chrome://version")
-        assert await agent("click", target="#name") == "Clicked."
+def test_ignores_an_empty_new_tab(monkeypatch):
+    # Playwright's own browser has no such pages, so these are stand-ins.
+    form = SimpleNamespace(url="https://example.com/form")
+    empty = SimpleNamespace(url="chrome://new-tab-page/")
 
-    with_agent(tmp_path, test)
+    async def connect():
+        pass
+
+    async def find(*pages):
+        browser = Browser(None, "http://127.0.0.1:9")
+        monkeypatch.setattr(browser, "_connect", connect)
+        monkeypatch.setattr(browser, "_pages", lambda: list(pages))
+        monkeypatch.setattr(browser, "_watch", lambda page: None)
+        return await browser._find_tab(None)
+
+    assert asyncio.run(find(form, empty)) is form
+    assert asyncio.run(find(empty)) is empty
 
 
 def test_explains_selectors_that_look_right(tmp_path, monkeypatch):
