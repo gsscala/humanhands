@@ -12,6 +12,10 @@ challenge.
 
 Watch it write a postcard on [humanhands.gsscala.com](https://humanhands.gsscala.com).
 
+[MCP server listing on Glama](https://glama.ai/mcp/servers/gsscala/humanhands).
+
+<!-- mcp-name: io.github.gsscala/humanhands -->
+
 ## Connect your agent
 
 humanhands only acts. To see the page, the agent uses another MCP server in the same Chrome,
