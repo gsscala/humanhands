@@ -176,12 +176,11 @@ if (calm.matches) {
   seen.observe(pane);
 }
 
-const copy = $(".copy");
-if (navigator.clipboard) {
+for (const copy of navigator.clipboard ? document.querySelectorAll(".copy") : []) {
   copy.hidden = false;
   copy.addEventListener("click", async () => {
     try {
-      await navigator.clipboard.writeText("pip install humanhands");
+      await navigator.clipboard.writeText(copy.previousElementSibling.textContent);
       copy.textContent = "Copied";
     } catch {
       copy.textContent = "Failed";

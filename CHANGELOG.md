@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.1
+
+- The README starts with AI agents and how to connect them. The code is that of 0.3.0.
+
 ## 0.3.0
 
 - An MCP server for AI agents, `humanhands-mcp`. It uses the Chrome tab that the agent reads

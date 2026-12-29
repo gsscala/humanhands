@@ -1,11 +1,11 @@
 [project]
 name = "humanhands"
-version = "0.3.0"
-description = "State-of-the-art human-like mouse and keyboard control, for Playwright and the desktop"
+version = "0.3.1"
+description = "Give your AI agent human hands: an MCP server and Python library for state-of-the-art human-like mouse and keyboard control"
 readme = "README.md"
 license = "MIT AND CC-BY-4.0"
 license-files = ["LICENSE", "NOTICE"]
-keywords = ["automation", "mouse", "keyboard", "playwright", "human-like"]
+keywords = ["mcp", "ai-agents", "browser-automation", "automation", "mouse", "keyboard", "playwright", "human-like"]
 classifiers = [
     "Development Status :: 4 - Beta",
     "Intended Audience :: Developers",

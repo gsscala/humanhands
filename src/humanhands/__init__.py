@@ -1,4 +1,4 @@
-"""One simulated person who moves, clicks, scrolls, and types like the people recorded."""
+"""Human hands for AI agents and scripts: moves, clicks, scrolls, and types like people."""
 
 from importlib.metadata import PackageNotFoundError, version
 
