@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.5
+
+- `upload` works on the text or button that people see when an invisible file field lies over
+  it, as on SmartRecruiters. It used to say that the field covers it.
+
 ## 0.4.4
 
 - `click`, `fill`, and the others move the pointer off a map, a list, or an iframe that takes

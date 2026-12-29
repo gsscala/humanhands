@@ -13,7 +13,7 @@
         "name": "io.github.gsscala/humanhands",
         "title": "Humanhands",
         "description": "Mouse, wheel, and keyboard input for Chrome with Playwright Python session export.",
-        "version": "0.4.3",
+        "version": "0.0.0",
         "websiteUrl": "https://humanhands.gsscala.com/",
         "repository": {
           "url": "https://github.com/gsscala/humanhands",

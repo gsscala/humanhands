@@ -3,7 +3,10 @@ name: Website
 on:
   push:
     branches: [main]
-    paths: ["site/**", ".github/workflows/website.yml"]
+    paths: ["site/**", tools/set_catalog_version.sh, .github/workflows/website.yml]
+  workflow_run: # The catalog tells the version, so a release changes the site.
+    workflows: [Publish to PyPI]
+    types: [completed]
   workflow_dispatch:
 
 permissions:
@@ -15,6 +18,7 @@ concurrency: pages
 
 jobs:
   deploy:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     environment:
       name: github-pages
@@ -22,6 +26,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: rm -r site/dev # Tools for maintaining the site, not part of it.
+      - run: sh tools/set_catalog_version.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:

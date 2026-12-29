@@ -977,6 +977,35 @@ case(
     raises("page hides the <select>", pick("L")),
     unchanged,
 )
+OVER = "position:absolute;inset:0;width:100%;height:100%"
+ZONE = f"""<div style="position:relative;width:300px;height:90px"><p><b id=a>Choose a file</b>
+ or drop it</p><input id=f type=file style="{OVER};opacity:0"></div>"""
+has_file = lambda p: p.evaluate("""() => {
+ const all = root => [...root.querySelectorAll("*")].flatMap(
+   e => [e, ...e.shadowRoot ? all(e.shadowRoot) : []]);
+ return all(document).some(e => e.files?.length); }""")
+choose = lambda h, p: h.upload(p.locator("#a"), __file__)
+for name, html in {
+    "over the text": ZONE,
+    "far down": f"<div style='height:3000px'></div>{ZONE}",
+    "in a web component": """<x-z><b id=a slot=t>Choose a file</b></x-z><script>
+ customElements.define("x-z", class extends HTMLElement { connectedCallback() {
+ this.attachShadow({mode: "open"}).innerHTML = `<div style="position:relative;width:300px;
+ height:90px"><slot name=t></slot><input type=file style="OVER;opacity:0"></div>`; }})
+ </script>""".replace("OVER", OVER),
+    "below a button": ZONE.replace(
+        "<p><b id=a>Choose a file</b>",
+        "<button id=a style='position:absolute;inset:0;z-index:1' onclick='f.click()'>"
+        "Choose</button><p>",
+    ),
+}.items():
+    case(f"file field {name}", html, choose, has_file)
+case(
+    "a click is not on a file field that covers it",
+    ZONE,
+    raises("is covered by", lambda h, p: h.click(p.locator("#a"))),
+    unchanged,
+)
 DROPDOWN = """<div id=a role=combobox tabindex=0 aria-expanded=false
  onclick="l.hidden=false">Pick</div><div id=l role=listbox hidden>
  <div role=option>FRANCE <small>Europe</small></div>

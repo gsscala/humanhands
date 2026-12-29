@@ -1,0 +1,34 @@
+name: MCP registry
+
+# Lists each release at https://registry.modelcontextprotocol.io, after it is on PyPI.
+
+on:
+  workflow_run:
+    workflows: [Publish to PyPI]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write # Signs in to the registry, so no token has to be stored.
+
+jobs:
+  publish:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    env:
+      PUBLISHER: https://github.com/modelcontextprotocol/registry/releases/download/v1.8.28/mcp-publisher_linux_amd64.tar.gz
+      SHA256: 8ba42ca239ce11eea875c006dd258e7992ee0bbac2ebc8adcb3a5aeeb9493943
+    steps:
+      - uses: actions/checkout@v7
+      - run: sh tools/set_catalog_version.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - run: jq '.entries[0].data' site/ai-catalog.json > server.json
+      - name: Get the registry's tool
+        run: |
+          curl -fsSL -o publisher.tar.gz "$PUBLISHER"
+          echo "$SHA256  publisher.tar.gz" | sha256sum --check
+          tar xzf publisher.tar.gz mcp-publisher
+      - run: ./mcp-publisher login github-oidc
+      - run: ./mcp-publisher publish

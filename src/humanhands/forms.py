@@ -98,6 +98,26 @@ _SHOWN = """e => ({height: e.clientHeight, top: Math.round(e.scrollTop),
   text: e.innerText})"""
 _IS_TINY = "e => Math.min(e.clientWidth, e.clientHeight) < 2 && e.childElementCount > 0"
 
+_FILE_FIELD_OVER = """e => {  // Often invisible, over what people see and aim at.
+  const {left, right, top, bottom} = e.getBoundingClientRect();
+  const [x, y] = [(left + right) / 2, (top + bottom) / 2];
+  const up = n => n.assignedSlot ?? n.parentElement ?? n.getRootNode().host;
+  const invisible = n => {
+    for (; n; n = up(n)) if (getComputedStyle(n).opacity === "0") return true;
+    return false;
+  };
+  const roots = new Set();
+  for (let n = e; n; n = up(n)) roots.add(n.getRootNode());
+  for (const root of roots)
+    for (const field of root.querySelectorAll("input[type=file]:enabled")) {
+      const box = field.getBoundingClientRect();
+      if (field !== e && x > box.left && x < box.right && y > box.top && y < box.bottom &&
+          getComputedStyle(field).pointerEvents !== "none" && invisible(field))
+        return field;
+    }
+  return null;
+}"""
+
 # The kind of a field that is filled in part by part, and the order of its parts.
 _READ_PARTS = """e => {
   if (e.tagName !== "INPUT") return null;
@@ -234,7 +254,7 @@ async def upload(hands: Hands, target: Any, files: tuple[Any, ...]) -> None:
     page.on("filechooser", note)  # While somebody listens, no window opens.
     try:
         try:
-            await hands.click(target)
+            await _click_file_field(hands, target)
         except ValueError as error:
             if not await _is_hidden_file_field(hands, target):
                 raise
@@ -252,6 +272,19 @@ async def upload(hands: Hands, target: Any, files: tuple[Any, ...]) -> None:
         await hands.performer.call(choosers[0].set_files, list(files))
     finally:
         page.remove_listener("filechooser", note)
+
+
+async def _click_file_field(hands: Hands, target: Any) -> None:
+    """Click what opens a file chooser, or the invisible field on top of it."""
+    call = hands.performer.call
+    there = not hasattr(target, "count") or await call(target.count) == 1
+    if there and hasattr(target, "evaluate_handle"):
+        over = (await call(target.evaluate_handle, _FILE_FIELD_OVER)).as_element()
+        if over:
+            with suppress(ValueError):  # It can also be below.
+                await hands.click(over)
+                return
+    await hands.click(target)
 
 
 async def _is_hidden_file_field(hands: Hands, target: Any) -> bool:
