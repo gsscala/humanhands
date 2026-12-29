@@ -131,7 +131,7 @@ find("button").addEventListener("click", () => {
 
 // For replaying what humanhands did here, without taking the visitor's focus.
 const fields = [...document.querySelectorAll("[role=textbox]")];
-let focused = null, pressed = null, position = [0, 0];
+let focused = null, pressed = null, position = [0, 0], height = 0;
 const texts = new Map();
 function write(field, text) {
   texts.set(field, text);
@@ -157,10 +157,12 @@ window.replay = {
     find("button").classList.remove("down");
     document.body.classList.remove("sent");
     find("[role=status]").textContent = "";
-    scrollTo(0, 0);
+    height = 0;
+    scrollTo({ top: 0, behavior: "instant" });
   },
   move(x, y) { position = [x, y]; pull(x, y); },
   button_down() {
+    scrollTo({ top: height, behavior: "instant" });
     pressed = document.elementFromPoint(...position);
     pressed?.closest("button")?.classList.add("down");
     focus(pressed?.closest(".field")?.querySelector("[role]") ?? null);
@@ -179,7 +181,12 @@ window.replay = {
     else if (key.length === 1) write(focused, texts.get(focused) + key);
   },
   key_up() {},
-  scroll(right, down) { scrollBy(0, 100 * down); },
+  // Chrome glides from notch to notch. Whatever is clicked next needs the final position.
+  scroll(right, down, glide) {
+    const most = document.documentElement.scrollHeight - innerHeight;
+    height = Math.max(0, Math.min(most, height + 100 * down));
+    scrollTo({ top: height, behavior: glide ? "smooth" : "instant" });
+  },
 };
 </script>
 </body>

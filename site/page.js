@@ -6,13 +6,13 @@ const stage = $(".stage");
 const pane = $(".window");
 const cursor = $(".pointer g");
 const trail = $(".pointer polyline");
-const play = $(".play");
-const another = $(".another");
 const slider = $(".rows input");
+const wheel = $(".turning");
 const lines = [...document.querySelectorAll(".steps button")];
 const SIZES = { wide: [760, 450], narrow: [340, 520] };
 const TRAIL = 700; // Milliseconds of movement that stay visible.
-const REST = 900; // How long the end stays before the run counts as over.
+const REST = 1500; // How long the end stays before the next person starts.
+const TURN = 650; // How long the wheel stays visible after a notch.
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 
 let layout;
@@ -28,7 +28,8 @@ let page; // The replay functions of postcard.html.
 function apply([, name, ...details]) {
   if (name === "move") cursor.setAttribute("transform", `translate(${details})`);
   if (name.startsWith("button")) cursor.classList.toggle("down", name === "button_down");
-  page[name](...details);
+  if (name === "scroll") page.scroll(...details, playing && !calm.matches);
+  else page[name](...details);
 }
 
 function show(time) {
@@ -41,6 +42,7 @@ function show(time) {
   while (next < run.events.length && run.events[next][0] <= now) apply(run.events[next++]);
   const recent = run.moves.filter(([at]) => at <= now && at > now - TRAIL);
   trail.setAttribute("points", recent.map(([, , x, y]) => `${x},${y}`).join(" "));
+  turn();
   slider.value = (1000 * now) / run.end;
   $(".rows").style.setProperty("--at", now / run.end);
   const step = run.steps.findLastIndex((start) => start <= now);
@@ -50,9 +52,23 @@ function show(time) {
   });
 }
 
+// The wheel next to the pointer. Each notch moves it a bit in its direction.
+function turn() {
+  const last = run.notches.findLast(([at]) => at <= now);
+  const age = last ? now - last[0] : Infinity;
+  wheel.setAttribute("opacity", Math.max(0, Math.min(1, (TURN - age) / 200)));
+  if (age > TURN) return;
+  const way = Math.sign(last[3]);
+  const [, , x] = run.moves.findLast(([at]) => at <= now);
+  const push = way * 6 * Math.max(0, 1 - age / 160);
+  wheel.setAttribute("transform", `translate(${x > SIZES[layout][0] - 60 ? -32 : 40} 8)`);
+  $(".notch").setAttribute("transform", `translate(0 ${push - 7 * way})`);
+  $(".way").setAttribute("transform", `translate(0 ${11 * way + push / 2}) scale(1 ${way})`);
+}
+
 function setPlaying(value) {
+  if (value === playing) return;
   playing = value;
-  play.textContent = value ? "Pause" : now >= run.end ? "Play again" : "Play";
   if (value) requestAnimationFrame((time) => { last = time; requestAnimationFrame(tick); });
 }
 
@@ -60,8 +76,11 @@ function tick(time) {
   if (!playing) return;
   show(now + Math.min(100, time - last)); // Not everything at once after a hidden tab.
   last = time;
-  if (now >= run.end) setPlaying(false);
-  else requestAnimationFrame(tick);
+  if (now >= run.end) {
+    if (calm.matches) return setPlaying(false);
+    choose((person + 1) % people.length);
+  }
+  requestAnimationFrame(tick);
 }
 
 function choose(index) {
@@ -101,9 +120,11 @@ function draw() {
       return `<rect x="${start}" y="${y}" width="${Math.max(at - start, 20)}" height="${height}"/>`;
     }).join("");
   };
-  const wheel = events.filter(([, name]) => name === "scroll").map(([at]) => `M${at} 20V100`).join("");
+  const notches = run.notches.map(([at, , , down]) => `M${at} 50V${down > 0 ? 95 : 5}`).join("");
   $("svg.mouse").setAttribute("viewBox", box);
-  $("svg.mouse").innerHTML = `<g class="held" opacity="0.55">${bars("button_down", "button_up")}</g><path class="speed" d="${line}V100Z"/><path class="wheel" d="${wheel}"/>`;
+  $("svg.mouse").innerHTML = `<g class="held" opacity="0.55">${bars("button_down", "button_up")}</g><path class="speed" d="${line}V100Z"/>`;
+  $("svg.scrolling").setAttribute("viewBox", box);
+  $("svg.scrolling").innerHTML = `<path class="wheel" d="${notches}"/>`;
   $("svg.keys").setAttribute("viewBox", box);
   $("svg.keys").innerHTML = `<g class="bars">${bars("key_down", "key_up")}</g>`;
 }
@@ -113,6 +134,7 @@ const load = (name) => (loaded[name] ??= fetch(`assets/demo-${name}.json`).then(
   for (const one of all) {
     one.end = one.events.at(-1)[0] + REST;
     one.moves = one.events.filter(([, name]) => name === "move");
+    one.notches = one.events.filter(([, name]) => name === "scroll");
   }
   return all;
 }));
@@ -141,39 +163,28 @@ async function ready() {
 await ready();
 await fit();
 new ResizeObserver(fit).observe(stage);
-for (const control of [play, another, slider, ...lines]) control.disabled = false;
+for (const control of [slider, ...lines]) control.disabled = false;
 
-play.addEventListener("click", () => {
-  if (!playing && now >= run.end) show(0);
-  setPlaying(!playing);
-});
-another.addEventListener("click", () => {
-  const was = playing;
-  choose((person + 1) % people.length);
-  if (!was) setPlaying(true);
-});
 slider.addEventListener("input", () => {
   const time = (slider.value / 1000) * run.end;
+  setPlaying(false); // Only while the slider is held.
   show(time);
-  setPlaying(false);
 });
+slider.addEventListener("change", () => setPlaying(!calm.matches));
 lines.forEach((line, i) => line.addEventListener("click", () => {
   show(run.steps[i]);
-  if (!playing) setPlaying(true);
+  setPlaying(true);
 }));
 
-setPlaying(false);
 if (calm.matches) {
   show(run.end);
-  setPlaying(false);
 } else {
-  // Starts by itself once, when it can be seen.
-  const seen = new IntersectionObserver(([entry]) => {
-    if (!entry.isIntersecting) return;
-    seen.disconnect();
-    if (now === 0) setPlaying(true);
-  }, { threshold: 0.4 });
-  seen.observe(pane);
+  // Plays by itself, one person after another, for as long as it can be seen.
+  new IntersectionObserver((entries) => {
+    const entry = entries.at(-1);
+    if (!entry.isIntersecting) setPlaying(false);
+    else if (entry.intersectionRatio >= 0.4) setPlaying(true);
+  }, { threshold: [0, 0.4] }).observe(pane);
 }
 
 for (const copy of navigator.clipboard ? document.querySelectorAll(".copy") : []) {

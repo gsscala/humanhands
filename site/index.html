@@ -68,25 +68,24 @@
     <div class="stage">
       <div class="window">
         <iframe src="postcard.html" title="The page that the agent uses: a form for sending a postcard" tabindex="-1" scrolling="no"></iframe>
-        <svg class="pointer" aria-hidden="true"><polyline/><g><circle r="15"/><path d="M0 0V17.500L4.300 13.700 7 20 10 18.700 7.300 12.500H13Z"/></g></svg>
+        <svg class="pointer" aria-hidden="true"><polyline/><g><circle r="15"/><path d="M0 0V17.500L4.300 13.700 7 20 10 18.700 7.300 12.500H13Z"/><g class="turning" opacity="0"><rect x="-17" y="-26" width="34" height="52" rx="17"/><path class="notch" d="M0-5V5"/><path class="way" d="M-6-3L0 3 6-3"/></g></g></svg>
       </div>
     </div>
 
     <div class="controls">
-      <button type="button" class="button play" disabled>Play</button>
-      <button type="button" class="button plain another" disabled>Another person</button>
       <p class="who">Every run is a recording of humanhands at work.</p>
     </div>
   </div>
 
   <div class="score">
-    <div class="labels"><p class="mouse">Mouse</p><p class="keys">Keyboard</p></div>
+    <div class="labels"><p class="mouse">Mouse</p><p class="mouse scrolling">Scrolling</p><p class="keys">Keyboard</p></div>
     <div class="rows">
       <svg class="mouse" preserveAspectRatio="none" aria-hidden="true"></svg>
+      <svg class="scrolling mouse" preserveAspectRatio="none" aria-hidden="true"></svg>
       <svg class="keys" preserveAspectRatio="none" aria-hidden="true"></svg>
       <input type="range" min="0" max="1000" value="0" step="1" aria-label="Position in the recording" disabled>
     </div>
-    <p class="legend">The mouse row shows the pointer's speed, with pink for a held button and thin lines for the wheel. In the keyboard row, a bar is as long as its key was held.</p>
+    <p class="legend">The mouse row shows the pointer's speed, with pink for a held button. In the scrolling row, each line is one notch of the wheel: low for down, high for up. In the keyboard row, a bar is as long as its key was held.</p>
   </div>
 </div>
 
