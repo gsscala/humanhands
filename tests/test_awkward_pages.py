@@ -392,7 +392,7 @@ case(
 case(
     "drag starts after a delay",
     "<div id=a style='width:80px;height:40px;background:red'></div><div id=z style='margin-top:200px;width:200px;height:90px;background:#ccc'></div><script>let t,r;a.onmousedown=e=>{e.preventDefault();t=setTimeout(()=>r=1,150)};z.onmouseup=()=>{if(r)window.hit=1}</script>",
-    lambda h, p: h.drag(p.locator("#a"), p.locator("#z")),
+    lambda h, p: (setattr(h, "speed", 1), h.drag(p.locator("#a"), p.locator("#z"))),
     hit,
 )
 
@@ -573,7 +573,7 @@ case(
 )
 case(
     "keyboard terminal",
-    "<div id=i tabindex=0 style='width:300px;height:80px;border:1px solid'></div><script>i.onkeydown=e=>{if(e.key.length==1&&!e.ctrlKey)i.textContent+=e.key}</script>",
+    "<div id=i tabindex=0 style='width:300px;height:80px;border:1px solid'></div><script>i.onkeydown=e=>{if(e.key.length==1&&!e.ctrlKey&&!e.metaKey)i.textContent+=e.key}</script>",
     F("ls -l"),
     lambda p: p.locator("#i").inner_text() == "ls -l",
 )
