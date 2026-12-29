@@ -7,7 +7,7 @@ from contextlib import suppress
 from typing import Any
 
 from .devices import PlaywrightDevice
-from .hands import Hands, visible_part
+from .hands import Hands, visible_part, without_edge
 
 # Seconds.
 _OPENS_WITHIN = 5.0  # A list or a file chooser, after the click.
@@ -56,6 +56,9 @@ _SCROLLER = """e => {
         /auto|scroll/.test(getComputedStyle(p).overflowY)) return p;
   return null;
 }"""
+
+
+_BORDERS = "e => [e.clientTop, e.offsetHeight - e.clientHeight - e.clientTop]"
 
 
 async def select(hands: Hands, target: Any, option: str) -> None:
@@ -231,8 +234,10 @@ async def _click_in_list(hands: Hands, option: Any) -> None:
         # The list can hide a part of the option, where a click would miss it.
         await hands.bring_into_view(option)
         (_, middle), (_, height) = await hands.measure(scroller)
+        above, below = await call(scroller.evaluate, _BORDERS)
+        top, bottom = middle - height / 2 + above, middle + height / 2 - below
         place = await hands.measure(option)
-        top, bottom = middle - height / 2, middle + height / 2
-        await hands.click(*visible_part(*place, top, bottom))
+        center, size = visible_part(*place, top, bottom)
+        await hands.click(center, without_edge(size))
     else:
         await hands.click(option)

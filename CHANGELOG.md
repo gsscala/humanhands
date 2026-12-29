@@ -5,6 +5,8 @@
 - An MCP server for AI agents, `humanhands-mcp`. It uses the Chrome tab that the agent reads
   with another tool, and can return what it did as a script. Install `humanhands[mcp]`.
 - `show_cursor` no longer leaves a second pointer behind at the edge of an iframe.
+- Clicks stay a pixel away from the edge of their target. Close to it, they could hit what
+  is next to it. Results for a given seed differ from 0.2.0.
 
 ## 0.2.0
 

@@ -15,6 +15,7 @@ from .planning import Planner
 
 _ATTEMPTS = 8  # To scroll an element into view.
 _SETTLE = 0.2  # Seconds for a page to finish scrolling smoothly.
+_EDGE = 1.0  # Pixels. Browsers round positions, so the last one is uncertain.
 _BEFORE_TYPING = (0.1, 0.35)  # Seconds from having selected the old text.
 
 # Whether the field that was clicked is empty. If in doubt, it is not.
@@ -153,10 +154,11 @@ class Hands:
         return view is None or all(0 <= y <= view[1] for _, y in centers)
 
     async def _visible(self, center: Point, size: Size) -> tuple[Point, Size]:
+        """Where to aim for something in the page."""
         view = await self.performer.viewport()
-        return (
-            (center, size) if view is None else visible_part(center, size, 0, view[1])
-        )
+        if view is not None:
+            center, size = visible_part(center, size, 0, view[1])
+        return center, without_edge(size)
 
     async def measure(self, element: Any) -> tuple[Point, Size]:
         """The center and size of an element."""
@@ -169,13 +171,19 @@ class Hands:
 
 def visible_part(
     center: Point, size: tuple[float, float], top: float, bottom: float
-) -> tuple[Point, Size]:
+) -> tuple[Point, tuple[float, float]]:
     """What is left of something between two heights. Its center has to be there."""
     (x, y), (width, height) = center, size
     above, below = max(top, y - height / 2), min(bottom, y + height / 2)
     if above == y - height / 2 and below == y + height / 2:
         return center, size
     return (x, (above + below) / 2), (width, max(1.0, below - above))
+
+
+def without_edge(size: tuple[float, float]) -> Size:
+    """Leave out the outermost pixels, which can belong to what is next to it."""
+    width, height = size
+    return max(width / 2, width - 2 * _EDGE), max(height / 2, height - 2 * _EDGE)
 
 
 def _notches(pixels: float) -> int:

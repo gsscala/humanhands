@@ -291,6 +291,15 @@ def test_aims_at_the_visible_part(device):
             assert "scroll" not in page.names()
 
 
+def test_stays_off_the_edge(device):
+    button = {"x": 100, "y": 200, "width": 60, "height": 12}
+    for seed in range(300):
+        device.log.clear()
+        human(device, seed).move(button)
+        x, y = device.position()
+        assert 101 <= x <= 159 and 201 <= y <= 211
+
+
 def test_gives_up_on_elements_that_stay_out_of_sight(device):
     page = Page(stuck=True)
     with pytest.raises(ValueError, match="scrolled into view"):
