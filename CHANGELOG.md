@@ -6,6 +6,8 @@
   of that place until the first movement, so the wheel turned in the corner of the page.
 - Clicks on things that keep moving stay away from their edge. A click there could end up next
   to them without an error.
+- The MCP server's hint about `:contains(` starts a new sentence instead of running into the
+  selector.
 
 ## 0.4.6
 

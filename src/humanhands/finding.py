@@ -90,7 +90,7 @@ def _hint(selector: str) -> str:
     if "spinbutton" in selector:
         return _PART_OF_DATE
     if ":contains(" in selector:
-        return _syntax_hint(selector)
+        return f".{_syntax_hint(selector)}"
     if found := re.search(r"#(\d[\w-]*)", selector):
         return f'. An id that starts with a digit is written [id="{found[1]}"].'
     if re.search(r"""^role=.*name=(["']).*\1\]""", selector):

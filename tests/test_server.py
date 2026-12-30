@@ -357,6 +357,8 @@ def test_explains_selectors_that_look_right(tmp_path, monkeypatch):
         assert '[id="7a-b"]' in reply
         reply = await agent("click", target='role=button[name="NOBODY"] >> nth=0')
         assert '[name="..." i]' in reply
+        reply = await agent("click", target="p:contains('x')")
+        assert "p:contains('x'). Write :has-text(" in reply
 
     with_agent(tmp_path, test)
 
