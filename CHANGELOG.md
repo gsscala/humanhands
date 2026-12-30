@@ -2,6 +2,9 @@
 
 ## 0.5.0
 
+- humanhands is also an npm package for Playwright in TypeScript and JavaScript:
+  `npm install humanhands`. It has the same actions as the Python version, and a seed leads to
+  the same person.
 - `scroll` and `browse` work in the panel where the pointer starts. The browser did not know
   of that place until the first movement, so the wheel turned in the corner of the page.
 - Clicks on things that keep moving stay away from their edge. A click there could end up next

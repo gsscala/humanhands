@@ -106,8 +106,11 @@ Add these after `humanhands-mcp`:
 
 ## In your own scripts
 
-Everything an agent can do is also a method in Python, for a
-[Playwright](https://playwright.dev/python/) page or your desktop:
+Everything an agent can do is also a method in [TypeScript](#in-typescript) and Python.
+
+### In Python
+
+Use a [Playwright](https://playwright.dev/python/) page or your desktop:
 
 ```console
 pip install humanhands             # For Playwright, which you install yourself
@@ -131,6 +134,27 @@ with sync_playwright() as p:
 If something is out of sight, `click` and `move` scroll to it first, also in lists and
 panels inside the page. They follow what moves, and raise `ValueError` if something else
 covers it.
+
+### In TypeScript
+
+The [npm package](https://github.com/gsscala/humanhands/tree/main/typescript#readme) has the
+same actions, for the Playwright you already use in Node:
+
+```console
+npm install humanhands
+```
+
+```ts
+import { Human } from "humanhands";
+
+const me = new Human(page);
+await me.click(page.getByRole("searchbox").first());
+await me.type("Typewriter", { typos: 1 });
+await me.press("Enter");
+```
+
+What follows is written for Python. In TypeScript, options go into an object, and a seed is
+just a number: `Person.sample({ wpm: 70, seed: 42 })`.
 
 ### Actions
 
@@ -254,6 +278,24 @@ uv run ruff format
 ```
 
 `tools/build_clicks.py` rebuilds the recorded clicks.
+
+The TypeScript version is in `typescript`, and has to do the same as the Python version. Both
+have the same modules, and use the files in `src/humanhands/scripts`, which run inside of
+pages. After changing either version, also run:
+
+```console
+cd typescript
+npm ci
+npx playwright install chromium
+npm run check
+npm test
+cd ..
+HUMANHANDS_LANGUAGE=typescript uv run pytest
+```
+
+The last command runs the tests of the Python version with the TypeScript one, in the same
+browser. If you change how movements or typing are planned, `uv run
+tools/plan_like_typescript.py` records the new plans that both have to agree on.
 
 ## License
 

@@ -1,0 +1,16 @@
+The recordings in dist/embedded are licensed under CC BY 4.0
+(https://creativecommons.org/licenses/by/4.0/), not under the MIT license.
+
+movements.js is a selection of normalized and resampled movements from:
+Freihaut and Göritz, "Study-Data: Longitudinal Study about the relationship between
+computer mouse usage and emotional states", https://zenodo.org/records/6559329
+
+scrolling.js is a selection of mouse wheel timings and directions, rounded to
+milliseconds, and clicks.js holds the timing of clicks, both from:
+Latifzadeh, Gwizdka, and Leiva, "A Versatile Dataset of Mouse and Eye Movements on Search
+Engine Results Pages" (AdSERP), https://zenodo.org/records/15236546
+
+typing.js is a selection of keystroke timings and corrected typos, rounded to
+milliseconds, from:
+Dias, Vitorino, Maia, Sousa, and Praça, "KeyRecs: Keystroke Dynamics Dataset",
+https://zenodo.org/records/7886743

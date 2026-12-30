@@ -1,7 +1,8 @@
 """What runs inside of web pages.
 
-Each file is one JavaScript expression, mostly a function, without a semicolon. Playwright
-sends it to the page as it is.
+The TypeScript version uses the same files, except for those in ``server``. Each file is
+one JavaScript expression, mostly a function, without a semicolon. Playwright sends it to
+the page as it is.
 """
 
 from pathlib import Path

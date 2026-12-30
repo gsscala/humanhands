@@ -1,6 +1,6 @@
 ---
 name: humanhands
-description: Use a web page or desktop with human hands - move, click, scroll, and type like a real person - through the humanhands MCP server or Python package. Use when the user wants an agent or script to click, type, or fill in forms in a browser like a person, or mentions humanhands.
+description: Use a web page or desktop with human hands - move, click, scroll, and type like a real person - through the humanhands MCP server, Python package, or npm package. Use when the user wants an agent or script to click, type, or fill in forms in a browser like a person, or mentions humanhands.
 ---
 
 # humanhands
@@ -106,6 +106,35 @@ Rules that prevent most mistakes:
 To let the user watch, pass `show_cursor=True` to `Human`, which draws the pointer in the
 page, and `speed=2` to do everything twice as fast. The page can see the drawn pointer, and
 nobody types that fast, so leave both out if the input should pass for a person's.
+
+## In TypeScript
+
+Write the script in TypeScript if the project does. `npm install humanhands` works with the
+Playwright that is already there. The actions and rules are the same, everything needs
+`await`, and options go into an object:
+
+```ts
+import { chromium } from "playwright";
+import { Human, Person } from "humanhands";
+
+const browser = await chromium.launch({ channel: "chrome", headless: false });
+const page = await browser.newPage();
+await page.goto("https://example.com/apply");
+
+const anna = Person.sample({ wpm: 80, seed: 1 });
+const me = new Human(page, { person: anna });
+
+await me.fill(page.getByLabel("Name"), "Ada Lovelace", { typos: 1 });
+await me.select(page.getByLabel("Country"), "New Zealand");
+await me.upload(page.getByRole("button", { name: "Attach CV" }), "cv.pdf");
+await me.click(page.getByRole("button", { name: "Send" }));
+await page.getByText("Thank you").waitFor();
+await browser.close();
+```
+
+- A right click is `me.click(target, { button: "right" })`, a double click `{ count: 2 }`.
+- To watch, pass `{ showCursor: true, speed: 2 }` to `Human`.
+- An `ActionError` says what is in the way.
 
 ## On the desktop
 

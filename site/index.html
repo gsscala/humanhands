@@ -175,12 +175,12 @@ Use humanhands to click and type.</code></pre></div>
 
 <section class="usage" id="scripts">
   <h2>In your own scripts</h2>
-  <p class="lead">Everything your agent can do is also a method in Python. An agent can even turn what it just did into a script that you can run again: its <code>script</code> tool writes it.</p>
+  <p class="lead">Everything your agent can do is also a method in Python and TypeScript. An agent can even turn what it just did into a script that you can run again: its <code>script</code> tool writes it.</p>
   <div class="row">
     <div>
-      <h3>In a Playwright page</h3>
+      <h3>In Python</h3>
       <p><code>pip install humanhands</code></p>
-      <p>Pass elements, and humanhands measures them and aims somewhere inside. If one is out of sight, it scrolls there first.</p>
+      <p>Pass elements of a Playwright page, and humanhands measures them and aims somewhere inside. If one is out of sight, it scrolls there first.</p>
       <p><code>AsyncHuman</code> has the same methods for Playwright's async API.</p>
     </div>
 <pre><code>from humanhands import Human
@@ -197,8 +197,27 @@ with sync_playwright() as p:
   </div>
   <div class="row">
     <div>
+      <h3>In TypeScript</h3>
+      <p><code>npm install humanhands</code></p>
+      <p>The same hands for the Playwright you already use in Node, with <code>import</code> or <code>require</code>. They fit into Playwright Test as a fixture, too.</p>
+      <p><a href="https://github.com/gsscala/humanhands/tree/main/typescript#readme">How to use it</a></p>
+    </div>
+<pre><code>import { chromium } from "playwright";
+import { Human } from "humanhands";
+
+const browser = await chromium.launch({ headless: false });
+const page = await browser.newPage();
+await page.goto("https://en.wikipedia.org");
+
+const me = new Human(page);
+await me.click(page.getByRole("searchbox").first());
+await me.type("Typewriter", { typos: 1 });
+await me.press("Enter");</code></pre>
+  </div>
+  <div class="row">
+    <div>
       <h3>On your desktop</h3>
-      <p>There are no elements to measure, so say where something is and how large. Install it with <code>pip install 'humanhands[desktop]'</code>.</p>
+      <p>This one is only for Python. There are no elements to measure, so say where something is and how large. Install it with <code>pip install 'humanhands[desktop]'</code>.</p>
       <p>Linux needs X11 and a C compiler. macOS asks you to allow controlling the computer.</p>
     </div>
 <pre><code>from humanhands import Desktop, Human
@@ -210,7 +229,7 @@ me.type("Hello!")</code></pre>
   <div class="row">
     <div>
       <h3>The same person every time</h3>
-      <p>Each <code>Human</code> is somebody else unless you say otherwise. A seed brings a person back, and <code>wpm</code> sets how fast they type.</p>
+      <p>Each <code>Human</code> is somebody else unless you say otherwise. A seed brings a person back, in either language, and <code>wpm</code> sets how fast they type. In TypeScript, write <code>Person.sample({ wpm: 70, seed: 42 })</code>.</p>
     </div>
 <pre><code>import random
 from humanhands import Human, Person

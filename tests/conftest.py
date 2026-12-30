@@ -6,6 +6,7 @@ from contextlib import contextmanager
 
 import pytest
 
+import typescript  # noqa: F401 (it replaces what the tests use, if asked to)
 from humanhands import Person
 
 PAGE = """

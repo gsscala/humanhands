@@ -1,0 +1,58 @@
+{
+  "name": "humanhands",
+  "version": "0.5.0",
+  "description": "Human hands for Playwright: moves, clicks, scrolls, and types like one particular person would",
+  "keywords": [
+    "playwright",
+    "browser-automation",
+    "automation",
+    "ai-agents",
+    "mouse",
+    "keyboard",
+    "typing",
+    "human-like"
+  ],
+  "homepage": "https://humanhands.gsscala.com/",
+  "bugs": "https://github.com/gsscala/humanhands/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/gsscala/humanhands.git",
+    "directory": "typescript"
+  },
+  "license": "MIT AND CC-BY-4.0",
+  "author": "gsscala",
+  "type": "commonjs",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "NOTICE"
+  ],
+  "sideEffects": false,
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "clean": "node -e \"for (const made of ['dist', '.tests']) fs.rmSync(made, { recursive: true, force: true })\"",
+    "build": "npm run clean && node tools/embed.mjs && tsc -p tsconfig.build.json",
+    "build:tests": "tsc -p tsconfig.tests.json",
+    "check": "biome ci && tsc -p tsconfig.build.json --noEmit && tsc -p tsconfig.tests.json --noEmit",
+    "format": "biome check --write",
+    "test": "npm run build && npm run build:tests && node --test .tests/*.test.mjs",
+    "prepack": "npm run build"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.12",
+    "@playwright/test": "^1.66.1",
+    "@types/node": "^22.20.8",
+    "playwright": "^1.66.1",
+    "typescript": "^7.1.2"
+  }
+}

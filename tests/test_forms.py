@@ -6,6 +6,7 @@ import random
 import pytest
 from test_browser import launch, person
 
+import typescript
 from humanhands import AsyncHuman, Human
 from humanhands.dropdowns import route
 from humanhands.fields import _keys
@@ -276,6 +277,7 @@ def test_dates_are_typed_in_the_order_of_the_language():
         assert _keys(text, time) == keys
 
 
+@pytest.mark.skipif(typescript.in_use, reason="replaces the keyboard of a page")
 def test_fill_notices_that_keys_are_lost(page):
     page.set_content("<input id=field>")
     me = human(page)
