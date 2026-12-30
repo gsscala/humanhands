@@ -18,6 +18,7 @@ Box = tuple[float, float, float, float]  # Left, top, right, and bottom.
 
 STILL = 1.0  # Pixels that something may move and still count as resting.
 _EDGE = 1.0  # Pixels. Browsers round positions, so the last one is uncertain.
+_MARGIN = 6.0  # Pixels to the edge of what moves, as it may go on while we click.
 _NOWHERE: Box = (0.0, 0.0, -1.0, -1.0)
 
 _LOOK = script("look")
@@ -269,4 +270,13 @@ def aim(look: Look) -> tuple[Point, Size]:
     return center, (
         max(width / 2, width - 2 * _EDGE),
         max(height / 2, height - 2 * _EDGE),
+    )
+
+
+def is_well_inside(look: Look, point: Point) -> bool:
+    if not look.place:
+        return False
+    return all(
+        abs(at - center) <= length / 2 - min(_MARGIN, length / 4)
+        for at, center, length in zip(point, *look.place, strict=True)
     )

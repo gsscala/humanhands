@@ -15,7 +15,7 @@ from .motions import Motions
 from .people import Person
 from .performing import POLL, Performer
 from .scrolling import IntoView
-from .sight import STILL, Look, Sight, aim
+from .sight import STILL, Look, Sight, aim, is_well_inside
 
 _TRIES = 5  # To reach something that moves.
 _STOPS_WITHIN = 1.0  # Seconds. What moves by itself.
@@ -113,8 +113,9 @@ class Hands(Motions):
 
         It can move or be covered while the pointer is on its way.
         """
-        restless = False
-        for _ in range(_TRIES):
+        wanted = elements[0]
+        restless = moves = False
+        for attempt in range(_TRIES):
             if self._hovered:  # It can also have closed since then.
                 await self._open_again(elements[0])
             look = (await self.bring_into_view(*elements, enabled=enabled))[0]
@@ -126,11 +127,18 @@ class Hands(Motions):
                 return None
             # Its text can change when the pointer is over it, so don't search again.
             after = await self._sight.look(look.handle, self.position)
+            moves = moves or math.dist(look.center, after.center) >= STILL
             if not restless:
                 after, restless = await self._wait_until_still(look, after)
-            if after.over:
+            last = attempt == _TRIES - 1
+            if after.over and (
+                not moves or last or is_well_inside(after, self.position)
+            ):
                 return look.handle
-        raise ValueError(f"{elements[0]!r} keeps moving away.")
+            if after.over and await self._is_there(look.handle):
+                # Its new text may no longer match, but that of another one can.
+                elements = (look.handle, *elements[1:])
+        raise ValueError(f"{wanted!r} keeps moving away.")
 
     async def _wait_until_still(self, before: Look, now: Look) -> tuple[Look, bool]:
         """Between pressing and releasing the button, what slides in would slip away.

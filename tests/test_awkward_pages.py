@@ -409,6 +409,15 @@ case(
     hit,
 )
 case(
+    "text changes on hover in a list",
+    "".join(
+        f"<p><button onmouseenter=\"this.textContent='Unfollow'\" onmouseleave=\"this.textContent='Following'\" onclick='window.hit={number}'>Following</button></p>"
+        for number in range(1, 9)
+    ),
+    lambda h, p: h.click(p.locator("text=Following").first),
+    hit,
+)
+case(
     "card with buttons",
     "<div id=b style='width:300px;height:120px;border:1px solid' onclick=\"window.hit=event.target.tagName=='BUTTON'?9:1\">Card<br><button style='width:120px;height:60px'>Fav</button></div>",
     clk(),
