@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.0
+
+- `scroll` and `browse` work in the panel where the pointer starts. The browser did not know
+  of that place until the first movement, so the wheel turned in the corner of the page.
+
 ## 0.4.6
 
 - Apps that install servers from the MCP registry, such as VS Code, can install humanhands.

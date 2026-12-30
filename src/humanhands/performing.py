@@ -60,6 +60,9 @@ class Performer:
         if self._cursor_is_due:
             await cursor.show(self, self.page)
             self._cursor_is_due = False
+        uses_pointer = plan and plan[0].name in ("scroll", "button_down")
+        if uses_pointer and not getattr(self.device, "is_there", True):
+            await self.call(self.device.move, *self.device.position())
         speed = max(1.0, self.speed) if brisk else self.speed
         held: list[Action] = []
         start = time.perf_counter()

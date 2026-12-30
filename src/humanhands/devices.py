@@ -35,6 +35,7 @@ class PlaywrightDevice:
         size = page.viewport_size or {"width": 1280, "height": 720}
         width, height = size["width"], size["height"]
         self._position = rng.uniform(0, width), rng.uniform(0, height)
+        self.is_there = False  # Whether the browser knows of this place.
 
     def position(self) -> Point:
         return self._position
@@ -50,6 +51,7 @@ class PlaywrightDevice:
 
     def move(self, x: float, y: float) -> Any:
         self._position = x, y
+        self.is_there = True
         return self.page.mouse.move(x, y)
 
     def button_down(self, button: Button, count: int) -> Any:

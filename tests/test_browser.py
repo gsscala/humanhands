@@ -39,6 +39,19 @@ def test_scrolls_in_a_window_whose_size_playwright_did_not_choose(page):
         me.drag((50, 50), page.locator("#name"), 20)
 
 
+@pytest.mark.parametrize("act", [lambda me: me.scroll(2), lambda me: me.click()])
+def test_the_pointer_is_somewhere_from_the_start(page, act):
+    page.evaluate("""() => {
+        window.places = [];
+        for (const type of ["wheel", "mousedown"])
+            addEventListener(type, (e) => places.push([e.clientX, e.clientY]));
+    }""")
+    act(Human(page, person(), rng=random.Random(3), speed=4))
+    assert page.evaluate(
+        "places.length > 0 && places.every(([x, y]) => x > 0 && y > 0)"
+    )
+
+
 def test_drags_to_what_is_out_of_sight(page):
     page.evaluate("""() => {
         for (const [id, top] of [["from", 600], ["to", 1000]])
