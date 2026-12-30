@@ -7,12 +7,14 @@ import random
 from os import PathLike
 from typing import Any
 
-from . import forms
 from .actions import Button, Device, Size
 from .devices import PlaywrightDevice, wrap
+from .dropdowns import select
+from .fields import fill
 from .hands import Hands
 from .people import Person
 from .performing import BlockingPerformer, Performer, finish
+from .uploads import upload
 
 
 class _Base:
@@ -106,15 +108,15 @@ class Human(_Base):
 
         Dates and times are written like 1991-03-09 and 18:30.
         """
-        finish(forms.fill(self._hands, target, text, size, wpm, typos))
+        finish(fill(self._hands, target, text, size, wpm, typos))
 
     def select(self, target: Any, option: str) -> None:
         """Choose an option of a dropdown by its label. Needs a Playwright page."""
-        finish(forms.select(self._hands, target, option))
+        finish(select(self._hands, target, option))
 
     def upload(self, target: Any, *files: str | PathLike[str]) -> None:
         """Click what opens a file chooser, and choose these files. Needs a page."""
-        finish(forms.upload(self._hands, target, files))
+        finish(upload(self._hands, target, files))
 
     def press(self, shortcut: str) -> None:
         """Press a key or a shortcut such as ``"ctrl+c"``."""
@@ -172,15 +174,15 @@ class AsyncHuman(_Base):
 
         Dates and times are written like 1991-03-09 and 18:30.
         """
-        await forms.fill(self._hands, target, text, size, wpm, typos)
+        await fill(self._hands, target, text, size, wpm, typos)
 
     async def select(self, target: Any, option: str) -> None:
         """Choose an option of a dropdown by its label. Needs a Playwright page."""
-        await forms.select(self._hands, target, option)
+        await select(self._hands, target, option)
 
     async def upload(self, target: Any, *files: str | PathLike[str]) -> None:
         """Click what opens a file chooser, and choose these files. Needs a page."""
-        await forms.upload(self._hands, target, files)
+        await upload(self._hands, target, files)
 
     async def press(self, shortcut: str) -> None:
         """Press a key or a shortcut such as ``"ctrl+c"``."""

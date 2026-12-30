@@ -8,6 +8,16 @@ from typing import Any
 from .actions import NOTCH, Button, Point
 
 
+def is_element(target: Any) -> bool:
+    """Whether it is a Playwright locator or element handle."""
+    return hasattr(target, "evaluate")
+
+
+def is_locator(target: Any) -> bool:
+    """Whether it can lead to another element each time."""
+    return hasattr(target, "element_handle")
+
+
 def wrap(target: Any, rng: random.Random) -> Any:
     """Turn a Playwright page into a device, and leave devices alone."""
     return target if hasattr(target, "button_down") else PlaywrightDevice(target, rng)

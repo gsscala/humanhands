@@ -19,9 +19,8 @@ _DOUBLE_CLICK_GAP = (0.06, 0.14)
 _SHORT_HOLD = 0.15  # Longest hold within a double click, which has to be quick.
 
 _BEFORE_ARROWS = (0.15, 0.4)  # Seconds from typing to pressing an arrow key.
-_FORGETS = (
-    0.7  # Longest pause while typing in a list, which starts over after a second.
-)
+# Longest pause while typing in a list, which starts over after a second.
+_FORGETS = 0.7
 
 _CHORD_GAP = (0.005, 0.6)  # Shortest and longest time between two keys of a shortcut.
 

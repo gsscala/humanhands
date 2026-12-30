@@ -7,7 +7,8 @@ import pytest
 from test_browser import launch, person
 
 from humanhands import AsyncHuman, Human
-from humanhands.forms import _keys, route
+from humanhands.dropdowns import route
+from humanhands.fields import _keys
 
 COUNTRIES = [
     *("Aachen", "Belgium", "Brazil", "Namibia", "Nauru", "New Caledonia"),
@@ -150,7 +151,7 @@ def test_select_does_not_miss_options_at_the_edge_of_the_list(form):
 
 
 def test_select_reports_what_cannot_be_chosen(form, monkeypatch):
-    monkeypatch.setattr("humanhands.forms._OPENS_WITHIN", 0.2)
+    monkeypatch.setattr("humanhands.dropdowns._OPENS_WITHIN", 0.2)
     me = human(form)
     for name, option, message in (
         ("#country", "Atlantis", "no option"),
@@ -172,7 +173,7 @@ def test_upload(form, tmp_path, monkeypatch):
     assert names == ["cv.pdf", "letter.txt"]
     with pytest.raises(FileNotFoundError):
         me.upload(form.locator("#attach"), tmp_path / "missing")
-    monkeypatch.setattr("humanhands.forms._OPENS_WITHIN", 0.2)
+    monkeypatch.setattr("humanhands.uploads._OPENS_WITHIN", 0.2)
     with pytest.raises(ValueError, match="did not open"):
         me.upload(form.locator("#no"), paths[0])
 

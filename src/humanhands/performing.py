@@ -11,7 +11,9 @@ from typing import Any
 
 from . import cursor
 from .actions import Action, Device, Plan
+from .devices import PlaywrightDevice
 
+POLL = 0.05  # Seconds between two looks at something that may change.
 _LATE = 0.008  # Seconds behind schedule at which pointer positions are left out.
 _UNDO = {"button_down": "button_up", "key_down": "key_up"}
 
@@ -25,6 +27,16 @@ class Performer:
         self.device = device
         self.speed = speed
         self._cursor_is_due = show_cursor
+
+    @property
+    def page(self) -> Any:
+        """The Playwright page that is used, or ``None`` for another device."""
+        return self.device.page if isinstance(self.device, PlaywrightDevice) else None
+
+    def page_for(self, action: str) -> Any:
+        if self.page is None:
+            raise TypeError(f"{action} needs a Playwright page.")
+        return self.page
 
     async def wait(self, seconds: float) -> None:
         """Wait in real time, whatever the speed."""
@@ -46,7 +58,7 @@ class Performer:
         ``brisk`` plans, which mean something else when slow, are never slowed down.
         """
         if self._cursor_is_due:
-            await cursor.show(self, self.device.page)
+            await cursor.show(self, self.page)
             self._cursor_is_due = False
         speed = max(1.0, self.speed) if brisk else self.speed
         held: list[Action] = []

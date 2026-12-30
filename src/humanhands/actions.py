@@ -12,6 +12,10 @@ Size = float | tuple[float, float]  # A diameter, or a width and a height.
 Button = Literal["left", "right", "middle"]
 
 
+def is_point(target: Any) -> bool:
+    return isinstance(target, tuple)
+
+
 class Action(NamedTuple):
     """A call to the ``Device`` method ``name``, due ``time`` seconds after the start."""
 
