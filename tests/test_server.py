@@ -13,8 +13,10 @@ pytest.importorskip("playwright")
 from mcp.client.client import Client
 from playwright.async_api import async_playwright
 
-from humanhands import server
-from humanhands.server import Browser, build
+from humanhands import browser, finding, server, tabs
+from humanhands.browser import Browser
+from humanhands.server import build
+from humanhands.tabs import Tabs
 
 PAGE = """
 <title>Form</title><body style="height: 3000px">
@@ -115,7 +117,7 @@ def test_uses_a_page_that_another_tool_opened(tmp_path):
 
 
 def test_explains_what_it_cannot_do(tmp_path, monkeypatch):
-    monkeypatch.setattr(server, "_FIND_WITHIN", 0.3)
+    monkeypatch.setattr(finding, "_FIND_WITHIN", 0.3)
 
     async def test(agent):
         save = 'role=button[name="Save"]'
@@ -160,7 +162,7 @@ def test_leaves_dialogs_to_the_other_tool(tmp_path):
 
 
 def test_replies_before_a_long_text_is_typed(tmp_path, monkeypatch):
-    monkeypatch.setattr(server, "_REPLY_WITHIN", 0.5)
+    monkeypatch.setattr(browser, "_REPLY_WITHIN", 0.5)
 
     async def test(agent):
         reply = await agent("fill", target="#name", text="A long text to type.")
@@ -177,7 +179,7 @@ def test_replies_before_a_long_text_is_typed(tmp_path, monkeypatch):
 
 
 def test_tells_about_new_pages_and_tabs(tmp_path, monkeypatch):
-    monkeypatch.setattr(server, "_REACT", 1)  # Even if the computer is busy.
+    monkeypatch.setattr(browser, "_REACT", 1)  # Even if the computer is busy.
 
     async def test(agent):
         reply = await agent("click", target="text=Tab")
@@ -192,7 +194,7 @@ def test_tells_about_new_pages_and_tabs(tmp_path, monkeypatch):
 
 
 def test_tells_about_late_tabs_in_the_next_reply(tmp_path, monkeypatch):
-    monkeypatch.setattr(server, "_REACT", 0)
+    monkeypatch.setattr(browser, "_REACT", 0)
 
     async def test(agent):
         await agent.page.evaluate("""() => {
@@ -258,22 +260,22 @@ def test_the_script_does_the_same_again(tmp_path, monkeypatch):
         assert await page.context.pages[2].locator("#size").input_value() == "Large"
         assert script.count("goto(") == 2, script
 
-    monkeypatch.setattr(server, "_CAUSED", 0.2)
+    monkeypatch.setattr(tabs, "_CAUSED", 0.2)
     with_agent(tmp_path, test, show_cursor=True)
 
 
 def test_notices_a_page_change_just_before_an_action(tmp_path, monkeypatch):
-    monkeypatch.setattr(server, "_CAUSED", 0.2)
-    find_tab = Browser._find_tab
+    monkeypatch.setattr(tabs, "_CAUSED", 0.2)
+    find_tab = Tabs.find
 
     async def test(agent):
-        async def change_page_then_find_tab(browser, part):
+        async def change_page_then_find_tab(tabs, part):
             await agent.page.goto(f"{agent.url}next?late")
-            return await find_tab(browser, part)
+            return await find_tab(tabs, part)
 
         await agent("press", keys="Tab")
         await asyncio.sleep(0.3)
-        monkeypatch.setattr(Browser, "_find_tab", change_page_then_find_tab)
+        monkeypatch.setattr(Tabs, "find", change_page_then_find_tab)
         await agent("click", target="p")
         lines = (await agent("script")).splitlines()
         assert lines[-2].strip() == f"page.goto('{agent.url}next?late')"
@@ -287,7 +289,7 @@ def test_a_seed_gives_the_same_person():
 
 
 def test_does_not_type_into_the_wrong_place_after_a_failure(tmp_path, monkeypatch):
-    monkeypatch.setattr(server, "_FIND_WITHIN", 0.3)
+    monkeypatch.setattr(finding, "_FIND_WITHIN", 0.3)
 
     async def test(agent):
         name = agent.page.locator("#name")
@@ -337,18 +339,18 @@ def test_ignores_an_empty_new_tab(monkeypatch):
         pass
 
     async def find(*pages):
-        browser = Browser(None, "http://127.0.0.1:9")
-        monkeypatch.setattr(browser, "_connect", connect)
-        monkeypatch.setattr(browser, "_pages", lambda: list(pages))
-        monkeypatch.setattr(browser, "_watch", lambda page: None)
-        return await browser._find_tab(None)
+        tabs = Tabs(None, "http://127.0.0.1:9", None)
+        monkeypatch.setattr(tabs, "_connect", connect)
+        monkeypatch.setattr(tabs, "pages", lambda: list(pages))
+        monkeypatch.setattr(tabs, "of", lambda page: page)
+        return await tabs.find(None)
 
     assert asyncio.run(find(form, empty)) is form
     assert asyncio.run(find(empty)) is empty
 
 
 def test_explains_selectors_that_look_right(tmp_path, monkeypatch):
-    monkeypatch.setattr("humanhands.server._FIND_WITHIN", 0.2)
+    monkeypatch.setattr(finding, "_FIND_WITHIN", 0.2)
 
     async def test(agent):
         reply = await agent("click", target="#7a-b")
@@ -422,7 +424,7 @@ def test_says_when_the_page_changed_meanwhile(tmp_path):
 
 def test_tells_that_a_link_never_answers(tmp_path, monkeypatch):
     monkeypatch.setenv(server._NO_WAITING, "1")
-    monkeypatch.setattr(server, "_FIND_WITHIN", 1)
+    monkeypatch.setattr(tabs, "_LEAVES_WITHIN", 1)
 
     async def test(agent):
         link = "document.querySelector('a').href = '/never'"
