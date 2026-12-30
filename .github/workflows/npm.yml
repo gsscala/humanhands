@@ -45,6 +45,7 @@ jobs:
   install: # What is on npm now, the way a new user does.
     needs: publish
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:

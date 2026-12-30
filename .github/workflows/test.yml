@@ -36,6 +36,7 @@ jobs:
 
   typescript:
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
@@ -64,6 +65,7 @@ jobs:
 
   typescript-in-pages: # The tests of the Python version, with the TypeScript one.
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2

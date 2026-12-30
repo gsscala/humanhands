@@ -15,10 +15,11 @@ if (!given) throw new Error("Which package? Pass a file or humanhands@latest.");
 const spec = existsSync(given) ? resolve(given) : given;
 const folder = await mkdtemp(join(tmpdir(), "humanhands-install-"));
 const write = (name, text) => writeFile(join(folder, name), text);
+const PATIENCE = 180_000; // Milliseconds for each command.
 // npm and npx are scripts on Windows, which only a shell can start.
 const shell = process.platform === "win32";
 const run = (command, ...options) =>
-  promisify(execFile)(command, options, { cwd: folder, shell });
+  promisify(execFile)(command, options, { cwd: folder, shell, timeout: PATIENCE });
 
 const USE = `
 async function main() {
@@ -43,6 +44,9 @@ ${USE}`;
 const REQUIRE = `const { chromium } = require("playwright");
 const { Human, Person } = require("humanhands");
 ${USE}`;
+const PROBE = `const { chromium } = require("playwright");
+chromium.launch().then((browser) => browser.close());
+`;
 const FIXTURE = `import { test as base, expect } from "@playwright/test";
 import { Human } from "humanhands";
 
@@ -95,7 +99,8 @@ try {
   await write("use.ts", IMPORT);
   await write("use.cjs", REQUIRE);
   await write("me.spec.ts", FIXTURE);
-  const channel = await run("node", "-e", 'require("playwright").chromium.launch()').then(
+  await write("probe.cjs", PROBE);
+  const channel = await run("node", "probe.cjs").then(
     () => "",
     () => 'channel: "chrome"',
   );
