@@ -1,5 +1,12 @@
 # humanhands
 
+[![PyPI](https://img.shields.io/pypi/v/humanhands)](https://pypi.org/project/humanhands/)
+[![npm](https://img.shields.io/npm/v/humanhands)](https://www.npmjs.com/package/humanhands)
+[![Python versions](https://img.shields.io/pypi/pyversions/humanhands)](https://pypi.org/project/humanhands/)
+[![Tests](https://img.shields.io/github/actions/workflow/status/gsscala/humanhands/test.yml?label=tests)](https://github.com/gsscala/humanhands/actions/workflows/test.yml)
+[![License: MIT and CC-BY-4.0](https://img.shields.io/badge/license-MIT%20%2B%20CC--BY--4.0-blue)](LICENSE)
+[![Listed on mcpservers.org](https://mcpservers.org/badge.svg)](https://mcpservers.org/servers/gsscala/humanhands)
+
 **Give your AI agent human hands.** humanhands is an MCP server that lets agents such as
 Claude Code and Cursor move, click, scroll, and type in Chrome like one particular person
 would. The timing comes from recordings of real people, and it is the state of the art: in
