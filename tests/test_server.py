@@ -1,17 +1,17 @@
 """The MCP server, used like an agent does. Skipped where there is no browser."""
 
 import asyncio
-import socket
 import sys
 from contextlib import asynccontextmanager
 from types import SimpleNamespace
 
 import pytest
+from conftest import free_port, launch
 
 pytest.importorskip("mcp")
 pytest.importorskip("playwright")
 from mcp.client.client import Client
-from playwright.async_api import Error, async_playwright
+from playwright.async_api import async_playwright
 
 from humanhands import server
 from humanhands.server import Browser, build
@@ -29,17 +29,6 @@ PAGE = """
 </iframe>
 <div id="far" style="position: absolute; top: 2500px" onclick="title = 'hit'">Far</div>
 """
-
-
-async def start(p, folder, port):
-    for options in ({}, {"channel": "chrome"}):
-        try:
-            return await p.chromium.launch_persistent_context(
-                folder, args=[f"--remote-debugging-port={port}"], **options
-            )
-        except Error as error:
-            reason = error
-    pytest.skip(f"no browser: {reason}")
 
 
 class Agent:
@@ -72,11 +61,13 @@ def with_agent(tmp_path, test, **options):
     async def main():
         web = await asyncio.start_server(serve, "127.0.0.1", 0)
         url = f"http://127.0.0.1:{web.sockets[0].getsockname()[1]}/"
-        with socket.socket() as probe:
-            probe.bind(("127.0.0.1", 0))
-            port = probe.getsockname()[1]
+        port = free_port()
         async with async_playwright() as p:
-            context = await start(p, tmp_path / "profile", port)
+            context = await launch(
+                p.chromium.launch_persistent_context,
+                user_data_dir=tmp_path / "profile",
+                args=[f"--remote-debugging-port={port}"],
+            )
             page = context.pages[0]
             await page.goto(url)
 

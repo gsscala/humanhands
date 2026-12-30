@@ -186,7 +186,7 @@ def test_everything_works_with_asyncio_and_in_frames(tmp_path):
 
     async def main():
         async with async_playwright() as p:
-            browser = await launch(p.chromium)
+            browser = await launch(p.chromium.launch)
             context = await browser.new_context(no_viewport=True)
             page = await context.new_page()
             await page.set_content(

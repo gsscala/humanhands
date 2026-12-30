@@ -3,7 +3,7 @@
 import random
 
 import pytest
-from conftest import person
+from conftest import open_browser, person
 
 from humanhands import Human
 
@@ -1054,18 +1054,8 @@ case(
 
 @pytest.fixture(scope="module")
 def browser():
-    playwright = pytest.importorskip("playwright.sync_api")
-    with playwright.sync_playwright() as p:
-        for options in ({}, {"channel": "chrome"}):
-            try:
-                browser = p.chromium.launch(**options)
-                break
-            except playwright.Error as error:
-                reason = error
-        else:
-            pytest.skip(f"no browser: {reason}")
+    with open_browser() as browser:
         yield browser
-        browser.close()
 
 
 @pytest.mark.parametrize("name", CASES)

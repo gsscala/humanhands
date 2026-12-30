@@ -73,7 +73,7 @@ def test_async_api():
 
     async def main():
         async with async_playwright() as p:
-            browser = await launch(p.chromium)
+            browser = await launch(p.chromium.launch)
             page = await browser.new_page()
             await page.set_content(PAGE)
             me = AsyncHuman(page, person(), rng=random.Random(3))

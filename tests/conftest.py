@@ -1,6 +1,8 @@
 """A page in a real browser. Tests are skipped where Playwright has none installed."""
 
 import random
+import socket
+from contextlib import contextmanager
 
 import pytest
 
@@ -19,33 +21,50 @@ PAGE = """
 """
 
 
-async def launch(browser_type):
+CHOICES = ({}, {"channel": "chrome"})  # Playwright's own browser, or the installed one.
+
+
+async def launch(start, **options):
+    """Start a browser with a function of Playwright's async API."""
     from playwright.async_api import Error
 
-    for options in ({}, {"channel": "chrome"}):
+    for choice in CHOICES:
         try:
-            return await browser_type.launch(**options)
+            return await start(**choice, **options)
         except Error as error:
             reason = error
     pytest.skip(f"no browser: {reason}")
 
 
-@pytest.fixture
-def page():
+@contextmanager
+def open_browser():
+    """A browser of Playwright's sync API."""
     playwright = pytest.importorskip("playwright.sync_api")
     with playwright.sync_playwright() as p:
-        for options in ({}, {"channel": "chrome"}):
+        for choice in CHOICES:
             try:
-                browser = p.chromium.launch(**options)
+                browser = p.chromium.launch(**choice)
                 break
             except playwright.Error as error:
                 reason = error
         else:
             pytest.skip(f"no browser: {reason}")
+        yield browser
+        browser.close()
+
+
+@pytest.fixture
+def page():
+    with open_browser() as browser:
         page = browser.new_page()
         page.set_content(PAGE)
         yield page
-        browser.close()
+
+
+def free_port():
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        return probe.getsockname()[1]
 
 
 def person(wpm=90):
